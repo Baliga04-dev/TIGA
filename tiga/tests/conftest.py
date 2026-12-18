@@ -62,6 +62,7 @@ def no_real_claude(monkeypatch):
     monkeypatch.setattr(claude_cli, "complete_meta", refuse)
     monkeypatch.setattr(claude_cli, "code", refuse)
     monkeypatch.setattr(claude_cli, "research", refuse)
+    monkeypatch.setattr(claude_cli, "connector", refuse)
 
 
 @pytest.fixture(autouse=True)

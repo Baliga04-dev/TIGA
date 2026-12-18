@@ -92,8 +92,9 @@ class GmailService:
         cc: str = "",
         bcc: str = "",
         is_html: bool = False,
+        reply_thread_id: str = "",
     ) -> dict:
-        """Send an email via Gmail API."""
+        """Send an email via Gmail API (into an existing thread when reply_thread_id is given)."""
         self._ensure_authenticated()
 
         message = MIMEMultipart("alternative")
@@ -116,7 +117,7 @@ class GmailService:
             sent = (
                 self.service.users()
                 .messages()
-                .send(userId="me", body={"raw": raw})
+                .send(userId="me", body={"raw": raw, **({"threadId": reply_thread_id} if reply_thread_id else {})})
                 .execute()
             )
             return {"ok": True, "message_id": sent.get("id"), "thread_id": sent.get("threadId")}

@@ -75,9 +75,13 @@ class FakeGoogleClient:
 
 
 def rss(*items):
-    """items: (title, link) pairs -> a minimal RSS document."""
+    """items: (title, link) pairs -> a minimal RSS document, dated yesterday so a lead counts as fresh."""
+    from datetime import datetime, timedelta, timezone
+    from email.utils import format_datetime
+
+    published = format_datetime(datetime.now(timezone.utc) - timedelta(days=1), usegmt=True)
     body = "".join(
-        f"<item><title>{t}</title><link>{l}</link><pubDate>Mon, 20 Oct 2026 09:00:00 GMT</pubDate></item>"
+        f"<item><title>{t}</title><link>{l}</link><pubDate>{published}</pubDate></item>"
         for t, l in items
     )
     return f'<?xml version="1.0"?><rss version="2.0"><channel><title>feed</title>{body}</channel></rss>'

@@ -157,7 +157,7 @@ async def send_next() -> dict:
 async def check_replies() -> dict:
     try:
         changed = await asyncio.to_thread(
-            services.get_mailer().check_replies, services.fetch_thread, own_address=config.GMAIL_USER_EMAIL
+            services.get_mailer().check_replies, services.thread_reader(), own_address=config.GMAIL_USER_EMAIL
         )
     except RuntimeError as exc:
         return {"ok": False, "error": str(exc)}
@@ -172,6 +172,23 @@ def draft_followups() -> dict:
 @router.get("/outreach/scorecard")
 def scorecard() -> dict:
     return {"ok": True, "scorecard": services.get_mailer().scorecard()}
+
+
+@router.get("/outreach/connector")
+def connector_status() -> dict:
+    """Whether mail goes through Claude's Gmail connector, and why it halted if it did."""
+    import gmail_connector
+
+    on = services.use_connector()
+    return {"ok": True, "enabled": on, "halted": gmail_connector.halted() if on else ""}
+
+
+@router.post("/outreach/connector/resume")
+def connector_resume() -> dict:
+    import gmail_connector
+
+    gmail_connector.resume()
+    return {"ok": True}
 
 
 @router.get("/suppressions")

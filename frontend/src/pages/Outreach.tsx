@@ -99,13 +99,17 @@ export function Outreach() {
   const [activeLead, setActiveLead] = useState<FoundLead | null>(null);
   const [batches, setBatches] = useState<Batch[]>([]);
   const [niche, setNiche] = useState<string | null>(null);
+  const [connector, setConnector] = useState<{ enabled: boolean; halted: string } | null>(null);
 
   const refresh = useCallback(async () => {
     try {
-      const [list, score, groups] = await Promise.all([api.listOutreach(), api.getScorecard(), api.listBatches()]);
+      const [list, score, groups, relay] = await Promise.all([
+        api.listOutreach(), api.getScorecard(), api.listBatches(), api.connectorStatus(),
+      ]);
       setItems(list.items);
       setCard(score.scorecard);
       setBatches(groups.items);
+      setConnector(relay);
       setLoadError(null);
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : 'Failed to load outreach');
@@ -140,6 +144,11 @@ export function Outreach() {
     await refresh();
     setToast(changed ? `${changed} conversation${changed === 1 ? '' : 's'} updated` : 'No new replies');
   });
+  const resume = useAction(async () => {
+    await api.resumeConnector();
+    await refresh();
+    setToast('Sending resumed.');
+  });
   const followups = useAction(async () => {
     const { drafts } = await api.draftFollowups();
     await refresh();
@@ -166,6 +175,23 @@ export function Outreach() {
         description="Find leads, write the email, approve it, and track every reply. Nothing is sent until you approve it."
       />
       {failure && <div className="mb-6"><Notice title="Something went wrong">{failure}</Notice></div>}
+      {connector?.enabled && connector.halted && (
+        <div className="mb-6">
+          <Notice title="Sending is halted" action={
+            <button className="btn btn-secondary btn-sm" disabled={resume.pending} onClick={() => resume.run()}>Resume sending</button>
+          }>
+            {connector.halted}. If that mail did go out, reject it here first so it isn't sent twice.
+          </Notice>
+        </div>
+      )}
+      {connector?.enabled && !connector.halted && (
+        <div className="mb-6">
+          <Notice tone="info">
+            Approved mail goes out by itself through Claude's Gmail connector: weekdays 2:30–10:30 pm, a few minutes
+            apart, up to the daily cap. Replies are read every two hours.
+          </Notice>
+        </div>
+      )}
       {card && <ScorecardStrip card={card} />}
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">

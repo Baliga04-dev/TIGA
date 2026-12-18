@@ -5,8 +5,9 @@ Billing safety: the API-key variables are removed from the child's environment a
 used, because either would switch the call to paid API billing. All of Claude's own tools are turned
 off (`--tools ""`): Tiga executes its own tools, so the model can only answer. The one exception is
 `tools="Read"` with `workdir`: Claude may then read files in that one folder (a screenshot Tiga just took).
-Two dedicated sessions have their own, fixed tool sets: `code` (the Dev bot: file tools in one worktree) and
-`research` (the R&D bot: WebSearch and WebFetch only, in an empty folder).
+Three dedicated sessions have their own, fixed tool sets: `code` (the Dev bot: file tools in one worktree),
+`research` (the R&D bot: WebSearch and WebFetch only, in an empty folder) and `connector` (exactly one claude.ai
+connector tool, such as Gmail's send_message, for gmail_connector.py).
 """
 from __future__ import annotations
 
@@ -110,5 +111,56 @@ def _call(args: list[str], stdin: str, *, model: str, timeout: int,
         "output_tokens": int(usage.get("output_tokens") or 0),
         "cost_usd": float(data.get("total_cost_usd") or 0),
         "duration_ms": int(data.get("duration_ms") or 0),
+        "model": model,
+    }
+
+
+# Everything a connector session must not touch. Connector tools load only without `--tools` (that flag hides them
+# too), so built-ins are denied by name, and `dontAsk` refuses anything not pre-approved.
+_CONNECTOR_DENY = ("Bash,Edit,Write,Read,Glob,Grep,WebFetch,WebSearch,NotebookEdit,Task,Agent,Skill,"
+                   "mcp__claude_ai_vidIQ,mcp__claude_ai_Claude_Docs")
+
+
+def connector(system: str, prompt: str, tool: str, *, model: str = "sonnet", max_turns: int = 6, timeout: int = 240,
+              run: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> dict:
+    """A session that may call one claude.ai connector tool and nothing else: no built-in tools, no other connector,
+    no settings or plugins loaded, in an empty folder. Returns the stream's events (so the caller can read the
+    tool's own input and result, not the model's words), the final text, whether it timed out, and usage."""
+    if not tool.startswith("mcp__claude_ai_"):
+        raise ValueError("a connector session may only be given one claude.ai connector tool")
+    env = {k: v for k, v in os.environ.items() if k not in _BILLING_VARS}
+    env["ENABLE_TOOL_SEARCH"] = "false"   # load the connector's tools up front; ToolSearch would be refused
+    args = ["claude", "-p", "--output-format", "stream-json", "--verbose", "--model", model,
+            "--allowedTools", tool, "--disallowedTools", _CONNECTOR_DENY, "--permission-mode", "dontAsk",
+            "--max-turns", str(max_turns), "--setting-sources", "", "--no-session-persistence", "--system-prompt", system]
+    folder = tempfile.mkdtemp(prefix="tiga-connector-")
+    timed_out = False
+    try:
+        proc = run(args, input=prompt, capture_output=True, text=True, timeout=timeout, env=env, cwd=folder)
+        out, err = proc.stdout or "", proc.stderr or ""
+    except subprocess.TimeoutExpired as exc:   # keep what it printed: it may show a tool call that did happen
+        timed_out = True
+        out = exc.stdout.decode(errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
+        err = ""
+    except OSError as exc:
+        raise RuntimeError(f"Could not run the claude CLI: {exc}") from exc
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    events = []
+    for line in out.splitlines():
+        try:
+            events.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue
+    final = next((e for e in reversed(events) if e.get("type") == "result"), {})
+    if not events and not timed_out:
+        raise RuntimeError(f"claude printed nothing: {err.strip()[-200:]}")
+    usage = final.get("usage") or {}
+    return {
+        "events": events, "timed_out": timed_out, "text": str(final.get("result", "")),
+        "input_tokens": sum(int(usage.get(k) or 0) for k in
+                            ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")),
+        "output_tokens": int(usage.get("output_tokens") or 0),
+        "cost_usd": float(final.get("total_cost_usd") or 0), "duration_ms": int(final.get("duration_ms") or 0),
         "model": model,
     }

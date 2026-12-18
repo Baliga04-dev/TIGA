@@ -57,7 +57,17 @@ def claude_research(system: str, prompt: str) -> str:
     return _counted(system, prompt, lambda: claude_cli.research(system, prompt, model=config.CLAUDE_MODEL))
 
 
+def connector_session(system: str, prompt: str, tool: str) -> dict:
+    """One Claude session that may use a single connector tool (gmail_connector.py), counted and logged like any
+    other call. Returns claude_cli.connector's dict (events, timed_out, text...)."""
+    return _counted_meta(system, prompt, lambda: claude_cli.connector(system, prompt, tool, model=config.CLAUDE_MODEL))
+
+
 def _counted(system: str, user: str, call: Callable[[], dict]) -> str:
+    return _counted_meta(system, user, call)["text"]
+
+
+def _counted_meta(system: str, user: str, call: Callable[[], dict]) -> dict:
     import services
 
     store, key = services.get_store(), _usage_key()
@@ -76,7 +86,7 @@ def _counted(system: str, user: str, call: Callable[[], dict]) -> str:
         raise
     store.add_ai_call(**record, reply=meta["text"], input_tokens=meta["input_tokens"],
                       output_tokens=meta["output_tokens"], cost_usd=meta["cost_usd"], duration_ms=meta["duration_ms"])
-    return meta["text"]
+    return meta
 
 
 def completer() -> Callable[[str, str], str] | None:

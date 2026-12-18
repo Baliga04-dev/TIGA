@@ -123,16 +123,31 @@ async def _lab_watch_loop() -> None:
 
 
 OUTREACH_TICK_SECONDS = 300
+REPLY_CHECK_SECONDS = 2 * 3600   # replies are read every two hours in the day, not only at the daily run
 
 
 async def _outreach_loop() -> None:
-    """Send approved mail as limits allow (weekday hours, daily cap, gaps between sends)."""
+    """Send approved mail as limits allow (weekday hours, daily cap, gaps between sends), and read replies every
+    two hours from 09:00 to 22:00 so an interested owner hears back the same day."""
+    import time
+
+    last_replies = time.monotonic()
     while True:
         await _sleep(OUTREACH_TICK_SECONDS)
         try:
             await asyncio.to_thread(services.get_mailer().send_next)
         except Exception:
             logger.exception("Outreach send tick failed; will retry")
+        if time.monotonic() - last_replies < REPLY_CHECK_SECONDS or not 9 <= _local_now().hour < 22:
+            continue
+        last_replies = time.monotonic()
+        mailer = services.get_mailer()
+        if not mailer.store.list_outreach("sent"):
+            continue
+        try:
+            await asyncio.to_thread(mailer.check_replies, services.thread_reader(), own_address=config.GMAIL_USER_EMAIL)
+        except Exception:
+            logger.exception("Reply check failed; will retry")
 
 
 @asynccontextmanager
@@ -141,7 +156,7 @@ async def lifespan(_app: FastAPI):
     if config.GITHUB_SYNC_INTERVAL_MINUTES > 0:
         # Reports are archived in the app even with no Gmail or GitHub, so the daily run always starts.
         tasks.append(asyncio.create_task(_daily_maintenance()))
-        if Path(config.GMAIL_CREDENTIALS_FILE).exists():
+        if Path(config.GMAIL_CREDENTIALS_FILE).exists() or services.use_connector():
             tasks.append(asyncio.create_task(_outreach_loop()))
     if config.ANALYST_TICK_MINUTES > 0:
         tasks.append(asyncio.create_task(_analyst_loop()))

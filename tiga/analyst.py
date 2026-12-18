@@ -14,6 +14,7 @@ from typing import Awaitable, Callable
 from zoneinfo import ZoneInfo
 
 import places
+from drafter import NoReason
 from mailer import Mailer, MailerError
 from store import Store
 
@@ -138,14 +139,22 @@ class Analyst:
     # --- writing ---------------------------------------------------------------
     def _write_morning(self) -> int:
         drafted = 0
-        for prospect in self.store.list_prospects("ready", limit=self.drafts_per_morning):
+        for prospect in self.store.list_prospects("ready", limit=self.drafts_per_morning * 10):
+            if drafted >= self.drafts_per_morning:
+                break
+            if prospect["category"] not in self.categories:
+                continue   # a business type the owner set aside for now: it stays ready, unwritten
             if self._draft(prospect):
                 drafted += 1
         return drafted
 
     def _draft(self, p: dict) -> dict | None:
-        text = self.write_draft({"company": p["name"], "problems": p["problems"], "signals": p["signals"],
-                                 "category": p["category"], "title": p["title"]})
+        try:
+            text = self.write_draft({"company": p["name"], "problems": p["problems"], "signals": p["signals"],
+                                     "category": p["category"], "title": p["title"]})
+        except NoReason as exc:
+            self.store.update_prospect(p["id"], status="skipped", note=str(exc))
+            return None
         source = p["email_source"] if p["email_source"] == "added by you" else f"{p['email_source']} ({p['name']})"
         try:
             draft = self.mailer.draft(email=p["email"], subject=text["subject"], body=text["body"], company=p["name"],

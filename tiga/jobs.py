@@ -91,7 +91,7 @@ async def run_configured_daily() -> dict:
     outcome = await run_daily(
         store=services.get_store(),
         mailer=services.get_mailer(),
-        fetch_thread=services.fetch_thread,
+        fetch_thread=services.thread_reader(),
         send=services.send_email if gmail_ready else (lambda *_: {"ok": False, "error": "Gmail is not configured"}),
         to=to,
         cycle_fn=lambda: crew.run_agent_cycle(),
