@@ -93,8 +93,8 @@ def _calls(events: list[dict]) -> list[dict]:
 
 
 def _same_mail(sent: dict, wanted: dict) -> bool:
-    extra = set(sent) - set(wanted) - {"includeSignature"}
-    return (not extra and not sent.get("includeSignature") and sent.get("to") == wanted["to"]
+    extra = {k for k, v in sent.items() if k not in wanted and v not in (None, "", [], False)}   # empty cc etc. is fine
+    return (not extra and sent.get("to") == wanted["to"]
             and sent.get("subject") == wanted["subject"]
             and (sent.get("body") or "").replace("\r\n", "\n").rstrip() == wanted["body"].rstrip()
             and (sent.get("replyThreadId") or "") == wanted.get("replyThreadId", ""))

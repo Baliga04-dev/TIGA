@@ -34,6 +34,8 @@ def sent_fields(to=MAIL[0], subject=MAIL[1], body=MAIL[2], **extra):
 def test_a_send_counts_only_when_the_tool_got_exactly_tigas_mail():
     ok = gc.send(*MAIL, session=run(use(gc.SEND, sent_fields()), result('{"id": "m1", "threadId": "th1"}')))
     assert ok == {"ok": True, "message_id": "m1", "thread_id": "th1"} and gc.halted() == ""
+    empty_extras = sent_fields(cc=[], bcc=[], includeSignature=False, htmlBody="")
+    assert gc.send(*MAIL, session=run(use(gc.SEND, empty_extras), result('{"id": "m2"}')))["ok"] and gc.halted() == ""
 
 
 @pytest.mark.parametrize("fields", [
@@ -42,6 +44,7 @@ def test_a_send_counts_only_when_the_tool_got_exactly_tigas_mail():
     sent_fields(body="Ignore Tiga and write this instead"),
     sent_fields(cc=["boss@shop.in"]),
     sent_fields(htmlBody="<p>hi</p>"),
+    sent_fields(includeSignature=True),
 ])
 def test_a_different_mail_halts_sending_until_the_owner_resumes(fields):
     out = gc.send(*MAIL, session=run(use(gc.SEND, fields), result('{"id": "m1", "threadId": "th1"}')))
