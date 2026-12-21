@@ -129,6 +129,7 @@ def test_the_real_session_is_locked_down(monkeypatch):
     assert args[args.index("--permission-mode") + 1] == "dontAsk" and "--setting-sources" in args
     assert "Bash" in args[args.index("--disallowedTools") + 1]
     assert "ANTHROPIC_API_KEY" not in seen["env"] and seen["env"]["ENABLE_TOOL_SEARCH"] == "false"
+    assert seen["env"]["MCP_CONNECTION_NONBLOCKING"] == "false"  # otherwise the session can start before Gmail is there
 
 
 def test_mail_goes_through_the_connector_only_when_switched_on_and_tiga_has_no_gmail_login(monkeypatch, tmp_path):
