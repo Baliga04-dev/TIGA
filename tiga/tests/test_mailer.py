@@ -90,6 +90,12 @@ def test_address_suppressed_after_approval_is_not_sent(mailer, store, sender):
     assert sender.sent == []
 
 
+def test_the_owner_can_set_one_days_cap_up_to_the_hard_cap(mailer):
+    assert mailer.set_day_cap(12, now=T0) == 12
+    assert mailer.set_day_cap(500, now=T0) == mailer.hard_cap
+    assert mailer.daily_cap(T0 + timedelta(days=1)) == 5  # the ramp is back the next day
+
+
 def test_week_one_cap_is_five_then_it_ramps(mailer, sender):
     for i in range(8):
         mailer.approve(draft(mailer, email=f"p{i}@c{i}.io")["id"])
