@@ -130,6 +130,7 @@ def connector(system: str, prompt: str, tool: str, *, model: str = "sonnet", max
         raise ValueError("a connector session may only be given one claude.ai connector tool")
     env = {k: v for k, v in os.environ.items() if k not in _BILLING_VARS}
     env["ENABLE_TOOL_SEARCH"] = "false"   # load the connector's tools up front; ToolSearch would be refused
+    env["MCP_CONNECTION_NONBLOCKING"] = "false"   # wait for the connectors: a session that starts first has no Gmail tool
     args = ["claude", "-p", "--output-format", "stream-json", "--verbose", "--model", model,
             "--allowedTools", tool, "--disallowedTools", _CONNECTOR_DENY, "--permission-mode", "dontAsk",
             "--max-turns", str(max_turns), "--setting-sources", "", "--no-session-persistence", "--system-prompt", system]
