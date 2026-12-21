@@ -3,6 +3,8 @@
 Build notes are notes/<project>/NNNN-<tool>.md, one per tool a build brought in, written by
 Claude's build-learnings skill in the same header-and-sections shape as the lab missions.
 
+RESOURCES.md holds the tracks: "## N. Title", then "Key: value" lines (docs/adr/0008).
+
 Every route 404s unless TIGA_LEARN_ENABLED is set, so a hosted Tiga exposes nothing.
 """
 import re
@@ -16,6 +18,8 @@ from lab import parse_mission
 
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 _TITLE = re.compile(r"<title>(.*?)</title>", re.I | re.S)
+_TRACK = re.compile(r"^## (\d+)\. (.+)$")
+_LINK = re.compile(r"\[([^\]]+)\]\((https://[^\s)]+)\)")
 # Lessons are self-contained pages: no scripts, network or framing from the app's origin.
 _CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; sandbox"
 
@@ -53,6 +57,34 @@ def get_lesson(name: str) -> HTMLResponse:
 def get_mission() -> dict:
     mission = Path(config.LEARN_DIR) / "MISSION.md"
     return {"text": mission.read_text(encoding="utf-8") if mission.is_file() else ""}
+
+
+def parse_tracks(text: str) -> list[dict]:
+    """The tracks in file order. Text before the first track is ignored, and so is any link that isn't https."""
+    raw: list[tuple[int, str, dict]] = []
+    for line in text.splitlines():
+        if head := _TRACK.match(line):
+            raw.append((int(head[1]), head[2].strip(), {}))
+        elif raw and ":" in line:
+            key, value = line.split(":", 1)
+            raw[-1][2][key.strip().lower()] = value.strip()
+    tracks = []
+    for number, title, f in raw:
+        links = {k: [{"label": label, "url": url} for label, url in _LINK.findall(f.get(k, ""))]
+                 for k in ("guide", "section", "lists")}
+        week, lesson = f.get("week", ""), f.get("lesson", "")
+        tracks.append({"number": number, "title": title, "week": int(week) if week.isdecimal() else None,
+                       "lesson": lesson if _NAME.match(lesson) else "",
+                       **{k: f.get(k, "") for k in ("covers", "code", "build", "shows")},
+                       "guide": next(iter(links["guide"]), None), "section": next(iter(links["section"]), None),
+                       "lists": links["lists"]})
+    return tracks
+
+
+@router.get("/tracks")
+def list_tracks() -> dict:
+    page = Path(config.LEARN_DIR) / "RESOURCES.md"
+    return {"ok": True, "items": parse_tracks(page.read_text(encoding="utf-8")) if page.is_file() else []}
 
 
 def _read_note(page: Path) -> dict:

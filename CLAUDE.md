@@ -56,7 +56,7 @@ Playwright needs Chromium's system libraries; see README.md ("Browser tests").
 - `learn_workspace/`: what `learn.py` serves, including build notes in `learn_workspace/notes/`.
 - `demos/`: a separate Vite app with six demo shop websites, published under the portfolio at `/demos/` (see `demos/README.md`).
 - `portfolio/`: the public static site (no build step), see `portfolio/README.md`.
-- `docs/adr/` (0001-0007) and `docs/specs/` (`marketing-desk.md`, `research-bot.md`): design decisions; read the ADR before changing the area it covers.
+- `docs/adr/` (0001-0008) and `docs/specs/` (`marketing-desk.md`, `research-bot.md`): design decisions; read the ADR before changing the area it covers.
 - `.claude/skills/tiga-mail`: the skill for sending approved mail through Claude's Gmail connector.
 - `IMPLEMENTATION_SUMMARY.md` is historical (October 2026); where it disagrees with this file, this file is right.
 - A separate repo, `deskdeck-tiga`, is a phone desk panel whose Tiga door calls `/api/phone/state`, `/api/phone/command`, `/api/phone/actions/*`, `/api/phone/reminders/*` and `/api/settings/phone`. Keep those routes' shapes stable or update it too.
@@ -91,6 +91,8 @@ Playwright needs Chromium's system libraries; see README.md ("Browser tests").
 **Learn page**
 - `learn.py` serves `learn_workspace/` only when `TIGA_LEARN_ENABLED` is set, including the build notes (`learn_workspace/notes/<project>/NNNN-<tool>.md`, one per tool a build brought in, written by the user-level `build-learnings` skill in the mission header-and-sections shape; Learn page tab "Build notes", `pages/learn/BuildNotes.tsx`).
 - The main tab is ShopLab (`lab/`, fault/fix knobs in Redis): `lab.py` (compose and gateway seams, snapshot, incident rules, missions in `lab/missions/*.md` with their buttons and checks in `MISSIONS`), routes in `lab_api.py` (same 404 gate), `_lab_watch_loop` in `main.py` (tests set `TIGA_LAB_WATCH_SECONDS=0`).
+
+- The Tracks tab (`pages/learn/Tracks.tsx`, `/api/learn/tracks`) reads `learn_workspace/RESOURCES.md`: 12 tracks of `Key: value` lines, each ending in one project a client could be shown (docs/adr/0008). Link to build-your-own-x, never copy it.
 
 **Money path**
 - `deals.py` + `store` deals (one transition function, audited), `billing.py` (rate card, proposals, numbered UPI invoices with QR, printable pages via `/api/documents/{id}` with a strict CSP), routes in `deals_api.py`; Pipeline page.

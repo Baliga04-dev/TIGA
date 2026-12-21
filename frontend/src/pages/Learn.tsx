@@ -7,6 +7,7 @@ import { cn } from '../lib/utils';
 import { ServiceMap } from './lab/ServiceMap';
 import { MissionView } from './lab/MissionView';
 import { BuildNotes } from './learn/BuildNotes';
+import { Tracks } from './learn/Tracks';
 
 const INSTALL = 'sudo apt update && sudo apt install -y docker.io docker-compose-v2 && sudo usermod -aG docker $USER';
 const LOG_SERVICES = ['', 'gateway', 'menu', 'orders', 'payments', 'notifier', 'customers'];
@@ -236,6 +237,7 @@ function ShopLab({ onHidden }: { onHidden: () => void }) {
 
 const TABS = [
   { id: 'lab', label: 'ShopLab', description: 'ShopLab: a small online bakery built as real microservices. Break it, watch it, fix it, and learn why.' },
+  { id: 'tracks', label: 'Tracks', description: 'Twelve tracks, each ending in one project you can show a client. The first month comes first.' },
   { id: 'notes', label: 'Build notes', description: 'One note for every tool your builds brought in: why it was picked, how it works there, and what interviewers ask.' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
@@ -244,14 +246,14 @@ export function Learn() {
   const [hidden, setHidden] = useState(false);
   const onHidden = useCallback(() => setHidden(true), []);
   const [params, setParams] = useSearchParams();
-  const tab: TabId = params.get('tab') === 'notes' ? 'notes' : 'lab';
+  const tab: TabId = TABS.find((t) => t.id === params.get('tab'))?.id ?? 'lab';
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const choose = (id: TabId) => setParams(id === 'lab' ? {} : { tab: id }, { replace: true });
   const onKey = (e: KeyboardEvent, i: number) => {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
     e.preventDefault();
-    const to = (i + 1) % TABS.length;
+    const to = (i + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length;
     choose(TABS[to].id);
     refs.current[to]?.focus();
   };
@@ -287,7 +289,9 @@ export function Learn() {
         ))}
       </div>
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
-        {tab === 'lab' ? <ShopLab onHidden={onHidden} /> : <BuildNotes onHidden={onHidden} />}
+        {tab === 'lab' && <ShopLab onHidden={onHidden} />}
+        {tab === 'tracks' && <Tracks onHidden={onHidden} />}
+        {tab === 'notes' && <BuildNotes onHidden={onHidden} />}
       </div>
     </>
   );
