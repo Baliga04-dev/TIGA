@@ -14,6 +14,8 @@ _ISOLATED_ENV = {
     "TIGA_ROUTINE_TICK_SECONDS": "0",
     "TIGA_LAB_WATCH_SECONDS": "0",
     "TIGA_LEARN_ENABLED": "",
+    "TIGA_GMAIL_CONNECTOR": "",  # never send through the owner's real Gmail from tests
+    "TIGA_ANALYST_SKIP": "",
     "TIGA_POSTAL_ADDRESS": "",
     "TIGA_SENDER_NAME": "",
     "TIGA_UPI_ID": "",
