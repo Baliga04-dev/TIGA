@@ -1,6 +1,9 @@
+from pathlib import Path
+
 import pytest
 
 import config
+import learn
 
 
 @pytest.fixture
@@ -79,3 +82,35 @@ def test_no_notes_folder_means_no_notes(client, workspace, monkeypatch):
 def test_note_paths_cannot_escape_the_notes_folder(client, notes, monkeypatch, path):
     monkeypatch.setattr(config, "LEARN_ENABLED", True)
     assert client.get(f"/api/learn/notes/{path}").status_code in (404, 422)
+
+
+def test_tracks_are_hidden_by_default(client, workspace):
+    assert client.get("/api/learn/tracks").status_code == 404
+
+
+def test_tracks_are_read_from_resources(client, workspace, monkeypatch):
+    monkeypatch.setattr(config, "LEARN_ENABLED", True)
+    assert client.get("/api/learn/tracks").json() == {"ok": True, "items": []}
+    (workspace / "RESOURCES.md").write_text(
+        "# Map\nIntro: ignored\n\n## 1. Web\nCovers: a, b\nWeek: 2\nLesson: ../secret\nBuild: A site: small\n"
+        "Guide: [G](https://g.example/x)\nLists: [A](https://a.example), [Bad](javascript:alert)\n\n## 2. Bare\n")
+    web, bare = client.get("/api/learn/tracks").json()["items"]
+    assert (web["number"], web["title"], web["week"], web["build"]) == (1, "Web", 2, "A site: small")
+    assert web["lesson"] == ""  # not a lesson name
+    assert web["guide"] == {"label": "G", "url": "https://g.example/x"}
+    assert web["lists"] == [{"label": "A", "url": "https://a.example"}]  # https only
+    assert (bare["week"], bare["guide"], bare["lists"]) == (None, None, [])
+
+
+def test_the_real_tracks_each_end_in_one_project():
+    root = Path(learn.__file__).resolve().parent.parent
+    tracks = learn.parse_tracks((root / "learn_workspace" / "RESOURCES.md").read_text(encoding="utf-8"))
+    assert [t["number"] for t in tracks] == list(range(1, 13))
+    assert sorted(t["week"] for t in tracks if t["week"]) == [1, 2, 3, 4]
+    for t in tracks:
+        assert t["build"] and t["shows"] and t["guide"] and t["lists"], t["title"]
+        assert t["section"]["url"].startswith("https://github.com/codecrafters-io/build-your-own-x#"), t["title"]
+        if t["lesson"]:
+            assert (root / "learn_workspace" / "lessons" / f"{t['lesson']}.html").is_file()
+        for path in filter(None, t["code"].split(", ")):
+            assert (root / path).exists(), path

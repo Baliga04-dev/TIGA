@@ -36,6 +36,7 @@ import type {
   LabMission,
   LabLogLine,
   BuildNoteSummary,
+  LearnTrack,
   BuildNote,
   DevStatus,
   RndStatus,
@@ -341,6 +342,8 @@ export const api = {
   listLessons: () => request<{ lessons: { name: string; title: string }[] }>('/learn/lessons'),
 
   getMission: () => request<{ text: string }>('/learn/mission'),
+
+  learnTracks: () => request<{ ok: true; items: LearnTrack[] }>('/learn/tracks'),
 
   learnNotes: () => request<{ ok: true; items: BuildNoteSummary[] }>('/learn/notes'),
 

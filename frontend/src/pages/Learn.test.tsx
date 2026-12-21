@@ -125,6 +125,23 @@ describe('Learn (ShopLab)', () => {
     expect(await screen.findByText('No build notes yet')).toBeInTheDocument()
   })
 
+  it('shows the first month in week order, then the other tracks, with their projects and links', async () => {
+    const link = (label: string) => ({ label, url: `https://example.com/${label}` })
+    const track = (number: number, title: string, week: number | null, lesson = '') => ({
+      number, title, week, lesson, covers: 'topics', code: '', build: `${title} project`, shows: 'proof',
+      guide: link('guide'), section: link('section'), lists: [link('list')] })
+    mock.get('/learn/tracks', { ok: true, items: [track(1, 'Network', null, '01-network-path'), track(4, 'APIs', 2), track(5, 'React', 1)] })
+    renderApp('/learn?tab=tracks')
+    const month = await screen.findByRole('region', { name: 'Your first month' })
+    expect(within(month).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['React', 'APIs'])
+    expect(within(month).getByText('React project')).toBeInTheDocument()
+    const rest = screen.getByRole('region', { name: 'The other tracks' })
+    expect(within(rest).getByRole('link', { name: 'Read the lesson' })).toHaveAttribute('href', '/api/learn/lessons/01-network-path')
+    const guide = within(rest).getByRole('link', { name: 'guide' })
+    expect(guide).toHaveAttribute('href', 'https://example.com/guide')
+    expect(guide).toHaveAttribute('rel', 'noreferrer')
+  })
+
   it('starts the lab', async () => {
     mock.get('/lab/status', { ok: true, docker: true, running: false, services: [], job: null, last_job: null })
     const started = mock.record('/lab/up', { ok: true, started: true })
