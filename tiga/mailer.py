@@ -12,7 +12,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from typing import Callable
 
-from drafter import DEMO_LINE
+from drafter import DEMO_LINE, last_note
 from store import Store
 
 STRICT_TLDS = {"de", "at"}  # opt-in countries for B2B cold email
@@ -124,7 +124,8 @@ class Mailer:
         due = self.next_due(now=now)
         if not due:
             return None
-        return self.record_send(due["id"], self.sender(due["to"], due["subject"], due["body"]), now=now)
+        thread = {"reply_thread_id": due["reply_thread_id"]} if due["reply_thread_id"] else {}
+        return self.record_send(due["id"], self.sender(due["to"], due["subject"], due["body"], **thread), now=now)
 
     def next_due(self, *, now: datetime | None = None) -> dict | None:
         """The one approved mail every limit allows right now, footer added, or None. Sends nothing.
@@ -146,7 +147,9 @@ class Mailer:
                 continue
             if not self.postal_address:
                 raise MailerError("Set a postal address (SETTINGS) before sending: CAN-SPAM requires one")
-            return {"id": row["id"], "to": row["email"], "subject": row["subject"], "body": self._with_footer(row["body"])}
+            parent = self.store.get_outreach(row["parent_id"]) if row["parent_id"] else None
+            return {"id": row["id"], "to": row["email"], "subject": row["subject"], "body": self._with_footer(row["body"]),
+                    "reply_thread_id": (parent or {}).get("thread_id") or ""}
         return None
 
     def record_send(self, outreach_id: int, result: dict, *, now: datetime | None = None) -> dict | None:
@@ -221,7 +224,7 @@ class Mailer:
                 continue
             if any(other["parent_id"] == row["id"] for other in rows):
                 continue
-            body = _LAST_NOTE[DEMO_LINE in row["body"]]
+            body = last_note(row["company"], self.sender_name)
             subject = row["subject"] if row["subject"].lower().startswith("re:") else f"Re: {row['subject']}"
             try:
                 created.append(self.draft(
@@ -270,12 +273,6 @@ _YES = re.compile(r"interested|schedule|\bcall\b|sounds good|let's talk|tell me 
 _QUOTE_START = re.compile(r"^(>|On .{0,80}wrote:?\s*$)", re.I)
 FOLLOWUP_AFTER = timedelta(days=4)   # day 4-5 replies best; under 48 hours roughly halves replies
 MAX_FOLLOWUPS = 1   # one follow-up per contact: more reads as pressure and invites spam reports
-_LAST_NOTE = {   # keyed by whether the first mail carried a demo link
-    True: "Hi, just closing the loop on my note below. The demo site is linked there if you'd like a look; "
-          "no reply needed, and I won't write again.",
-    False: "Hi, just closing the loop on my note below. Happy to share a short plan if it's useful; "
-           "no reply needed, and I won't write again.",
-}
 
 
 def _fresh_text(body: str) -> str:

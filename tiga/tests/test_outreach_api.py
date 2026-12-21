@@ -92,7 +92,7 @@ def test_auto_draft_writes_a_draft_that_still_needs_approval(client, monkeypatch
         "email": "owner@acme.io", "lead_title": "Acme raises seed", "signals": ["funding"], "company": "Acme",
         "lead_url": "https://n.example/a", "source_note": "Google News: Acme raises seed"}).json()
     assert out["ok"] and out["draft"]["status"] == "drafted"
-    assert "Acme" in out["draft"]["body"] and out["draft"]["body"].rstrip().endswith("Jo")
+    assert "Acme" in out["draft"]["body"] and "Thanks,\nJo\n" in out["draft"]["body"]
 
 
 def test_auto_draft_asks_for_a_sender_name_first(client, monkeypatch):

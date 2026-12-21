@@ -69,9 +69,10 @@ Playwright needs Chromium's system libraries; see README.md ("Browser tests").
 - Routes: `outreach_api.py`, `desk_api.py`, `prompt_api.py`.
 
 **Mail and leads**
+- `drafter.py` writes first mails (finding first, one-line intro, a one-word ask, at most one link: the demo, else the portfolio in the signature; raises `NoReason` when a site prospect has nothing visible, and the Analyst skips it) and the one threaded follow-up (`last_note`).
 - `leads.py` finds and scores leads from Google News / Hacker News / GDELT.
 - `mailer.py` is the only thing that sends cold mail: drafts need `approve`, then `send_next` enforces suppression, the postal-address footer, weekday hours, a ramping daily cap and gaps. `check_replies` classifies replies, cancels waiting follow-ups on any reply and, for interested ones, drafts an answer and adds a reminder due now. `due_followups` drafts (never sends) one follow-up per contact. `Mailer.batches()`/`approve_batch` group drafts by the prospect's category (`store.outreach_niches`).
-- `places.py` (OpenStreetMap, Bengaluru), `sitecheck.py` (published emails + site problems, honours robots.txt; local-search problems `no_area_in_title`, `no_phone_on_site`, `no_local_schema`) and `analyst.py` (one `tick(now)`: 16:00-02:00 collect, after 02:00 draft once) feed the Prospects page via `analyst_api.py`.
+- `places.py` (OpenStreetMap, Bengaluru), `sitecheck.py` (published emails + site problems, honours robots.txt; local-search problems `no_area_in_title`, `no_phone_on_site`, `no_local_schema`) and `analyst.py` (one `tick(now)`: 16:00-02:00 collect, after 02:00 draft once; business types in `TIGA_ANALYST_SKIP` are neither collected nor written) feed the Prospects page via `analyst_api.py`.
 
 **Daily run and reports**
 - `reports.py` builds the daily mail (outreach scorecard first).
@@ -125,7 +126,8 @@ Playwright needs Chromium's system libraries; see README.md ("Browser tests").
 ## Gotchas
 
 - The owner does not review or merge by hand: Claude lands a finished feature branch with `tiga/.venv/bin/python tiga/ship.py` (tests, push, PR, merge commit, deletes the branch, syncs local main). Never commit to main directly, and never let the Dev bot use it.
-- Never add a path that sends mail without going through `Mailer.approve` -> `send_next` (or its two halves, `next_due` -> `record_send`, which `relay.py` uses to send through Claude's Gmail connector; see `.claude/skills/tiga-mail`).
+- Never add a path that sends mail without going through `Mailer.approve` -> `send_next` (or its two halves, `next_due` -> `record_send`, which `relay.py` uses to send through Claude's Gmail connector by hand; see `.claude/skills/tiga-mail`).
+- With `TIGA_GMAIL_CONNECTOR=on` and no `credentials.json`, `services.send_email` and `services.thread_reader()` go through `gmail_connector.py`: each send or batch of thread reads is one `claude_cli.connector` session allowed exactly one Gmail tool (`--permission-mode dontAsk`, built-ins denied by name; `--tools` would hide connector tools, so it is not used). Tiga trusts the tool's own input/result in the stream-json, never the model's text; anything it can't account for halts sending (`gmail_connector.HALT_KEY`) until the owner resumes on the Outreach page. Follow-ups go into the first mail's thread (`next_due` returns `reply_thread_id`). Tests: the autouse guard also refuses `claude_cli.connector`; fake sessions return event lists.
 
 - `config.py` calls `load_dotenv()` at import. `tests/conftest.py` sets safe env vars before importing anything; keep new test modules importing through it. Override later with `monkeypatch.setattr(config, ...)`.
 - Relative file settings (`GMAIL_CREDENTIALS_FILE`, `GMAIL_TOKEN_FILE`) resolve next to `config.py`, not the cwd.

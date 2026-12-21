@@ -13,7 +13,7 @@ class FakeSender:
     def __init__(self):
         self.sent = []
 
-    def __call__(self, to, subject, body):
+    def __call__(self, to, subject, body, reply_thread_id=""):
         self.sent.append((to, subject, body))
         return {"ok": True, "message_id": f"m{len(self.sent)}", "thread_id": f"t{len(self.sent)}"}
 
@@ -216,23 +216,31 @@ def test_followup_drafted_after_four_quiet_days_and_needs_approval(mailer):
 def test_at_most_one_followup(mailer):
     sent_mail(mailer)
     follow = mailer.due_followups(now=T0 + timedelta(days=5))[0]
-    assert "closing the loop" in follow["body"].lower() and "won't write again" in follow["body"]
-    assert "no reply needed" in follow["body"].lower() and len(follow["body"].split("--")[0].split()) <= 40
+    assert "following up on my note below" in follow["body"].lower() and "won't write again" in follow["body"]
+    assert "no reply needed" in follow["body"].lower() and len(follow["body"].split("--")[0].split()) <= 50
     mailer.approve(follow["id"])
     mailer.send_next(now=T0 + timedelta(days=5))
     assert mailer.due_followups(now=T0 + timedelta(days=12)) == []
     assert mailer.due_followups(now=T0 + timedelta(days=30)) == []
 
 
-def test_last_note_mentions_the_demo_only_when_the_first_mail_had_one(mailer):
-    sent_mail(mailer)
-    assert "demo" not in mailer.due_followups(now=T0 + timedelta(days=4))[0]["body"]
-    d = mailer.draft(email="cafe@shop.in", company="Cafe", lead_url="", source_note="", subject="A website",
-                     body="Hi.\n\nHere's a demo I built for a restaurant, to show what I mean: https://x.io/demos/\n\nBest,\nA")
-    mailer.approve(d["id"])
-    mailer.send_next(now=T0 + timedelta(minutes=30))
-    notes = mailer.due_followups(now=T0 + timedelta(days=5))
-    assert any("demo site is linked" in n["body"] for n in notes if n["email"] == "cafe@shop.in")
+def test_the_followup_goes_into_the_first_mails_thread(store):
+    sent = []
+
+    def sender(to, subject, body, **kw):
+        sent.append(kw)
+        return {"ok": True, "message_id": f"m{len(sent)}", "thread_id": "t-first"}
+
+    mailer = Mailer(store, sender, postal_address="1 Main St", gap_seconds=lambda: 0)
+    first = mailer.draft(email="owner@shop.in", company="Shop", subject="A website", body="Hi.\n\nThanks,\nA")
+    mailer.approve(first["id"])
+    mailer.send_next(now=T0)
+    assert sent == [{}]   # a first mail starts its own thread
+    follow = mailer.due_followups(now=T0 + timedelta(days=5))[0]   # T0 + 5 days is a Monday
+    mailer.approve(follow["id"])
+    assert mailer.next_due(now=T0 + timedelta(days=5))["reply_thread_id"] == "t-first"
+    mailer.send_next(now=T0 + timedelta(days=5))
+    assert sent[1] == {"reply_thread_id": "t-first"}
 
 
 def test_replied_prospects_get_no_followup(mailer):

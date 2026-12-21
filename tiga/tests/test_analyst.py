@@ -180,3 +180,27 @@ async def test_a_person_who_asked_to_be_erased_is_not_imported_from_the_map_agai
     marketing.erase_person(w.store, "98450 12345, ravi@shop.in")
     await w.analyst().tick(EVENING)
     assert w.store.list_prospects(limit=10) == []
+
+
+async def test_set_aside_business_types_stay_ready_but_get_no_mail(w):
+    w.businesses["bakery"] = [biz("osm:node/1", "Shop 1", email="s1@shop.in")]
+    await w.analyst().tick(EVENING)   # collected while bakeries were still wanted
+    only_cafes = Analyst(w.store, w.mailer, fetch_businesses=w.fetch, inspect=w.inspect, find_leads=w.find_leads,
+                         write_draft=lambda lead: {"subject": "x", "body": "hello " * 50}, categories=["cafe"])
+    assert (await only_cafes.tick(MORNING))["drafted"] == 0
+    assert w.store.list_outreach() == [] and w.store.list_prospects()[0]["status"] == "ready"
+
+
+async def test_a_shop_with_nothing_visible_to_say_is_skipped_not_mailed(w):
+    import drafter
+
+    def nothing(lead):
+        raise drafter.NoReason("nothing visible on their site or listing to open with")
+
+    w.businesses["bakery"] = [biz("osm:node/1", "Shop 1", email="s1@shop.in")]
+    a = Analyst(w.store, w.mailer, fetch_businesses=w.fetch, inspect=w.inspect, find_leads=w.find_leads,
+                write_draft=nothing, categories=["bakery"])
+    await a.tick(EVENING)
+    await a.tick(MORNING)
+    prospect = w.store.list_prospects()[0]
+    assert prospect["status"] == "skipped" and "nothing visible" in prospect["note"] and w.store.list_outreach() == []

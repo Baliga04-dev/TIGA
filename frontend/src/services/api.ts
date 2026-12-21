@@ -185,6 +185,10 @@ export const api = {
 
   rejectBatch: (niche: string) => post<{ ok: true; count: number }>('/outreach/batches/reject', { niche }),
 
+  connectorStatus: () => request<{ ok: true; enabled: boolean; halted: string }>('/outreach/connector'),
+
+  resumeConnector: () => post<{ ok: true }>('/outreach/connector/resume'),
+
   listReports: () => request<{ ok: true; items: ReportRow[] }>('/reports'),
 
   previewReport: () => request<ReportPreview>('/reports/preview'),

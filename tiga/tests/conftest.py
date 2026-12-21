@@ -14,6 +14,8 @@ _ISOLATED_ENV = {
     "TIGA_ROUTINE_TICK_SECONDS": "0",
     "TIGA_LAB_WATCH_SECONDS": "0",
     "TIGA_LEARN_ENABLED": "",
+    "TIGA_GMAIL_CONNECTOR": "",  # never send through the owner's real Gmail from tests
+    "TIGA_ANALYST_SKIP": "",
     "TIGA_POSTAL_ADDRESS": "",
     "TIGA_SENDER_NAME": "",
     "TIGA_UPI_ID": "",
@@ -62,6 +64,7 @@ def no_real_claude(monkeypatch):
     monkeypatch.setattr(claude_cli, "complete_meta", refuse)
     monkeypatch.setattr(claude_cli, "code", refuse)
     monkeypatch.setattr(claude_cli, "research", refuse)
+    monkeypatch.setattr(claude_cli, "connector", refuse)
 
 
 @pytest.fixture(autouse=True)

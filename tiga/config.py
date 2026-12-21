@@ -79,6 +79,10 @@ OFFER = os.getenv("TIGA_OFFER", "websites and custom software for small business
 ANALYST_TICK_MINUTES = int(os.getenv("TIGA_ANALYST_TICK_MINUTES", "20"))
 DAILY_RUN_HOUR = int(os.getenv("TIGA_DAILY_RUN_HOUR", "7"))  # the daily run happens once a day from this hour (local time)
 ANALYST_DRAFTS_PER_MORNING = int(os.getenv("TIGA_ANALYST_DRAFTS_PER_MORNING", "15"))
+# Business types the Analyst leaves alone for now (comma-separated places.CATEGORIES names, e.g. "school,coaching").
+ANALYST_SKIP = {c.strip() for c in os.getenv("TIGA_ANALYST_SKIP", "").split(",") if c.strip()}
+# Send and read mail through Claude's Gmail connector when Tiga has no Gmail login of its own (gmail_connector.py).
+GMAIL_CONNECTOR = os.getenv("TIGA_GMAIL_CONNECTOR", "").strip().lower() in ("1", "on", "true", "yes")
 TIMEZONE = os.getenv("TIGA_TIMEZONE", "Asia/Kolkata")
 
 # Recurring tasks ("every Monday at 9am, check who is waiting"). 0 seconds turns the checker off.

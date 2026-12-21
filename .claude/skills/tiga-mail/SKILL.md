@@ -5,6 +5,8 @@ description: Send Tiga's approved cold emails and pick up replies through Claude
 
 # Tiga mail round (via the Gmail connector)
 
+With `TIGA_GMAIL_CONNECTOR=on` in `tiga/.env`, Tiga runs this round by itself (`gmail_connector.py`, every few minutes in sending hours, replies every two hours), so this skill is only for a manual round or when that is off. If the Outreach page says sending is halted, check Gmail's Sent folder for that address before resuming.
+
 Tiga decides what may go out; Claude only carries it. Run every command from `tiga/` with `.venv/bin/python relay.py ...`.
 Never send anything `relay.py next` did not print, never edit its subject or body, never send more than one per `next`.
 

@@ -19,12 +19,42 @@ _store: Store | None = None
 _mailer: Mailer | None = None
 
 
-def send_email(to: str, subject: str, body: str) -> dict:
-    return gmail_service.gmail_service.send_email(to, subject, body)
+def use_connector() -> bool:
+    """Mail goes through Claude's Gmail connector when it is switched on and Tiga has no Gmail login of its own."""
+    from pathlib import Path
+
+    return config.GMAIL_CONNECTOR and not Path(config.GMAIL_CREDENTIALS_FILE).exists()
+
+
+def send_email(to: str, subject: str, body: str, reply_thread_id: str = "") -> dict:
+    if use_connector():
+        import gmail_connector
+
+        return gmail_connector.send(to, subject, body, reply_thread_id=reply_thread_id)
+    return gmail_service.gmail_service.send_email(to, subject, body, reply_thread_id=reply_thread_id)
 
 
 def fetch_thread(thread_id: str) -> list[dict]:
     return gmail_service.gmail_service.thread_messages(thread_id)
+
+
+def thread_reader():
+    """fetch_thread for one reply check. Through the connector, every sent thread is read up front in a few batched
+    sessions (one session per thread would be slow), then served from that."""
+    if not use_connector():
+        return fetch_thread
+    import gmail_connector
+
+    cache: dict[str, list[dict]] | None = None
+
+    def read(thread_id: str) -> list[dict]:
+        nonlocal cache
+        if cache is None:
+            ids = [r["thread_id"] for r in get_store().list_outreach("sent") if r["thread_id"]]
+            cache = gmail_connector.read_threads(ids)
+        return cache.get(thread_id, [])
+
+    return read
 
 
 def get_store() -> Store:
@@ -86,11 +116,12 @@ def write_draft(lead: dict) -> dict:
     demo = marketing.demo_for(category, marketing.demos_url()) if category in marketing.DEMOS else ""
     with ai.using("email writer"):
         return drafter.write_draft(lead, sender_name=config.SENDER_NAME or "Tiga", offer=config.OFFER,
-                                   complete=llm_complete(), demo_url=demo,
+                                   complete=llm_complete(), demo_url=demo, portfolio_url=config.PORTFOLIO_URL,
                                    demo_kind=marketing.DEMO_KINDS.get(marketing.DEMOS.get(category, ""), ""))
 
 
 def get_analyst() -> Analyst:
     return Analyst(get_store(), get_mailer(), fetch_businesses=places.fetch_businesses, inspect=sitecheck.inspect,
                    find_leads=leads.find_leads, write_draft=write_draft,
+                   categories=[c for c in places.CATEGORIES if c not in config.ANALYST_SKIP] or None,
                    drafts_per_morning=config.ANALYST_DRAFTS_PER_MORNING, tz=config.TIMEZONE)

@@ -24,6 +24,7 @@ function load(items: unknown[] = [item()], batches: unknown[] = []) {
   mock.get('/outreach', { ok: true, items })
   mock.get('/outreach/scorecard', { ok: true, scorecard: card })
   mock.get('/outreach/batches', { ok: true, items: batches })
+  mock.get('/outreach/connector', { ok: true, enabled: false, halted: '' })
 }
 
 beforeEach(() => mockMountCalls())
@@ -123,6 +124,7 @@ describe('Outreach', () => {
     mock.get('/outreach', { detail: 'database locked' }, 500)
     mock.get('/outreach/scorecard', { ok: true, scorecard: card })
     mock.get('/outreach/batches', { ok: true, items: [] })
+    mock.get('/outreach/connector', { ok: true, enabled: false, halted: '' })
     renderApp('/outreach')
     expect(await screen.findByRole('alert')).toHaveTextContent('database locked')
   })
@@ -144,5 +146,26 @@ describe('Outreach', () => {
     await user.click(write)
     await waitFor(() => expect(sent).toHaveLength(1))
     expect(sent[0]).toMatchObject({ email: 'owner@acme.io', lead_title: 'Acme raises seed', signals: ['funding'] })
+  })
+
+  it('says when mail goes out through the Gmail connector', async () => {
+    load()
+    mock.get('/outreach/connector', { ok: true, enabled: true, halted: '' })
+    renderApp('/outreach')
+    expect(await screen.findByText(/goes out by itself through Claude's Gmail connector/)).toBeInTheDocument()
+  })
+
+  it('shows why sending halted and resumes it', async () => {
+    load()
+    mock.get('/outreach/connector', { ok: true, enabled: true, halted: 'a session sending to a@b.in timed out' })
+    const calls = mock.record('/outreach/connector/resume', { ok: true })
+    renderApp('/outreach')
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Sending is halted')
+    expect(alert).toHaveTextContent('timed out')
+    mock.get('/outreach/connector', { ok: true, enabled: true, halted: '' })
+    await userEvent.click(within(alert).getByRole('button', { name: 'Resume sending' }))
+    await waitFor(() => expect(calls).toHaveLength(1))
+    expect(await screen.findByText('Sending resumed.')).toBeInTheDocument()
   })
 })
