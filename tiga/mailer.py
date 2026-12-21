@@ -19,6 +19,7 @@ STRICT_TLDS = {"de", "at"}  # opt-in countries for B2B cold email
 STRICT_REGIONS = {"uk-sole-trader", "ca", "au"}
 OPEN_STATUSES = ("drafted", "approved")
 BUSINESS_HOURS = (9, 17)
+DAY_CAP_KEY = "outreach.day_cap"
 
 
 class MailerError(RuntimeError):
@@ -109,10 +110,23 @@ class Mailer:
 
     # --- limits -------------------------------------------------------------
     def daily_cap(self, now: datetime) -> int:
-        """5 a day in week one, +5 each week since the first send, never above the hard cap."""
+        """5 a day in week one, +5 each week since the first send, never above the hard cap.
+
+        The owner can ask for more on one date (`set_day_cap`); the hard cap still holds and the next day ramps again.
+        """
+        day, _, count = self.store.get_value(DAY_CAP_KEY).partition(":")
+        if day == now.date().isoformat() and count.isdecimal():
+            return min(self.hard_cap, int(count))
         first = min((_ts(r["sent_at"]) for r in self.store.list_outreach() if r["sent_at"]), default=now)
         weeks = max(0, (now - first).days) // 7
         return min(self.hard_cap, 5 + 5 * weeks)
+
+    def set_day_cap(self, count: int, *, now: datetime | None = None) -> int:
+        """The owner's own number for today (UTC date, like sent_today). Returns the cap that now applies."""
+        now = now or datetime.now(timezone.utc)
+        self.store.set_value(DAY_CAP_KEY, f"{now.date().isoformat()}:{max(0, count)}")
+        self.store.audit("user", "outreach.day_cap", "outreach", "-", str(count))
+        return self.daily_cap(now)
 
     def sent_today(self, now: datetime) -> int:
         return sum(1 for r in self.store.list_outreach() if r["sent_at"] and _ts(r["sent_at"]).date() == now.date())
