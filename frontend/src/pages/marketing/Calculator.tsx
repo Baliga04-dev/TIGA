@@ -33,7 +33,7 @@ export function CalculatorPanel() {
 
   return (
     <div className="grid gap-8 lg:grid-cols-[22rem_minmax(0,1fr)]">
-      <form onSubmit={work} className="space-y-3 rounded-lg border border-rule p-4">
+      <form onSubmit={work} className="space-y-3 pane rounded-lg p-4">
         <h3 className="font-semibold">A restaurant's numbers</h3>
         <p className="text-sm text-ink-2">Ask the owner. Their numbers, not averages, are what convince.</p>
         <Field label="Restaurant (for the printout)">{(id) => <input id={id} className="input" value={shop} onChange={(e) => setShop(e.target.value)} />}</Field>
@@ -55,16 +55,16 @@ export function CalculatorPanel() {
         ) : (
           <div className="space-y-5">
             <dl className="grid gap-4 sm:grid-cols-3">
-              <div className="rounded-lg border border-rule p-4">
+              <div className="pane rounded-lg p-4">
                 <dt className="text-sm text-ink-2">Commission they pay</dt>
                 <dd className="mt-1 font-mono text-2xl font-semibold">{rupees(result.commission)}<span className="text-sm font-normal text-ink-2"> a month</span></dd>
               </div>
-              <div className="rounded-lg border border-rule p-4">
+              <div className="pane rounded-lg p-4">
                 <dt className="text-sm text-ink-2">Stays with them if {result.direct_share_pct}% order direct</dt>
                 <dd className="mt-1 font-mono text-2xl font-semibold text-ledger">{rupees(result.saved_monthly)}<span className="text-sm font-normal text-ink-2"> a month</span></dd>
                 <dd className="text-sm text-ink-2">{rupees(result.saved_yearly)} a year</dd>
               </div>
-              <div className="rounded-lg border border-rule p-4">
+              <div className="pane rounded-lg p-4">
                 <dt className="text-sm text-ink-2">A {rupees(result.site_price)} site pays for itself in</dt>
                 <dd className="mt-1 font-mono text-2xl font-semibold">{result.payback_months ? `${result.payback_months} month${result.payback_months === 1 ? '' : 's'}` : 'n/a'}</dd>
               </div>

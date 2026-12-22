@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight, CloudRain, Sun as SunIcon, Volume2, X } from 'lucide-react';
+import { DayDial } from './DayDial';
 import { Card, Notice } from './ui';
 import { api } from '../services/api';
 import { cn } from '../lib/utils';
@@ -21,9 +22,11 @@ function NextUpSkeleton() {
 export function TodayPanel() {
   const [brief, setBrief] = useState<Briefing | null>(null);
   const [briefFailed, setBriefFailed] = useState(false);
+  const [reminders, setReminders] = useState<Reminder[]>([]);
 
   useEffect(() => {
     api.getBriefing().then((b) => { setBrief(b); setBriefFailed(false); }).catch(() => setBriefFailed(true));
+    api.listReminders().then((r) => setReminders(r.items)).catch(() => setReminders([]));
   }, []);
 
   const speak = () => {
@@ -36,8 +39,8 @@ export function TodayPanel() {
 
   return (
     <>
-      <section aria-label="Next up" className="mb-10 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <div className="rounded-2xl border border-rule bg-sheet p-6 shadow-[0_1px_2px_rgb(var(--board)/0.06),0_18px_40px_-26px_rgb(var(--board)/0.35)] sm:p-7">
+      <section aria-label="Next up" className="mb-6 grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <div className="pane glass rounded-2xl p-6 sm:p-7">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-sm text-ink-2">{brief?.greeting ?? 'Today'}</p>
@@ -66,7 +69,7 @@ export function TodayPanel() {
               {todo.map((t, i) => {
                 const row = (
                   <>
-                    <span aria-hidden="true" className={cn('h-8 w-1 shrink-0 rounded-full', i === 0 ? 'bg-mark' : 'bg-rule')} />
+                    <span aria-hidden="true" className={cn('baton h-8', i === 0 && 'baton-gold')} />
                     <span className={cn('flex-1', i === 0 ? 'font-medium text-ink' : 'text-ink-2')}>{t.text}</span>
                     {t.link && <ChevronRight className="size-4 shrink-0 text-ink-3 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />}
                   </>
@@ -74,7 +77,7 @@ export function TodayPanel() {
                 return (
                   <li key={t.text}>
                     {t.link ? (
-                      <Link to={t.link} className="group flex items-center gap-3 rounded-lg px-2 py-2 text-[0.975rem] no-underline hover:bg-wash">{row}</Link>
+                      <Link to={t.link} className="group flex items-center gap-3 rounded-lg px-2 py-2 text-[0.975rem] no-underline transition-colors hover:bg-ink/5">{row}</Link>
                     ) : (
                       <div className="flex items-center gap-3 px-2 py-2 text-[0.975rem]">{row}</div>
                     )}
@@ -85,22 +88,27 @@ export function TodayPanel() {
           ))}
         </div>
 
-        <dl aria-label="Your numbers" className="grid grid-cols-2 content-start gap-x-6 gap-y-5 rounded-2xl bg-board p-6 text-on-board sm:p-7">
-          {([
-            ['Sent today', f ? `${f.sent_today}/${f.daily_cap}` : '–'],
-            ['Replies', f ? `${f.replies}` : '–'],
-            ['Open pipeline', f ? rupees(f.pipeline_value) : '–'],
-            ['To collect', f ? rupees(f.to_collect) : '–'],
-          ] as const).map(([label, value]) => (
-            <div key={label}>
-              <dt className="text-xs text-on-board/65">{label}</dt>
-              <dd className="figure mt-1 text-[1.65rem] leading-none">{value}</dd>
-            </div>
-          ))}
-          {f && f.interested > 0 && (
-            <p className="col-span-2 text-sm text-mark">{f.interested} interested: <Link to="/pipeline" className="font-medium text-mark underline">open the pipeline</Link></p>
-          )}
-        </dl>
+        <div className="plate plate-edge flex flex-wrap items-center justify-center gap-5 rounded-2xl p-6">
+          <DayDial sent={f?.sent_today ?? 0} cap={f?.daily_cap ?? 0} reminders={reminders} />
+          <div className="min-w-[10rem] flex-1">
+            <dl aria-label="Your numbers" className="divide-y divide-on-board/15">
+              {([
+                ['Sent today', f ? `${f.sent_today}/${f.daily_cap}` : '–'],
+                ['Replies', f ? `${f.replies}` : '–'],
+                ['Open pipeline', f ? rupees(f.pipeline_value) : '–'],
+                ['To collect', f ? rupees(f.to_collect) : '–'],
+              ] as const).map(([label, value]) => (
+                <div key={label} className="flex items-baseline justify-between gap-3 py-2">
+                  <dt className="text-sm text-on-board/80">{label}</dt>
+                  <dd className="dial-type text-xl leading-none tabular-nums">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            {f && f.interested > 0 && (
+              <p className="mt-2 text-sm text-mark">{f.interested} interested: <Link to="/pipeline" className="font-medium text-mark">open the pipeline</Link></p>
+            )}
+          </div>
+        </div>
       </section>
 
     </>
@@ -133,12 +141,12 @@ export function RemindersNotes() {
   };
 
   return (
-    <Card title="Reminders and notes">
+    <Card title="Reminders and notes" raised>
           {reminders.length > 0 && (
             <ul className="mb-4 space-y-1.5 text-sm">
               {reminders.map((r) => (
                 <li key={r.id} className="flex gap-3">
-                  <span className="figure w-20 shrink-0 text-ink-3">{new Date(r.due_at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>
+                  <span className="figure w-28 shrink-0 text-ink-3">{new Date(r.due_at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>
                   <span>{r.text}</span>
                 </li>
               ))}

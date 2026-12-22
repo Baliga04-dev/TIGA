@@ -31,7 +31,10 @@ export function useTheme() {
   const toggle = useCallback(() => {
     setTheme((current) => {
       const next: Theme = current === 'dark' ? 'light' : 'dark';
-      document.documentElement.dataset.theme = next;
+      const apply = () => { document.documentElement.dataset.theme = next; };
+      // Fade between the two instead of flashing the whole page.
+      if (document.startViewTransition) document.startViewTransition(apply);
+      else apply();
       try {
         localStorage.setItem(KEY, next);
       } catch {

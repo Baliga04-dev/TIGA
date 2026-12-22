@@ -118,7 +118,7 @@ export function Chat() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2">
-          <section aria-label="Chat" className="flex h-[calc(100vh-280px)] min-h-[500px] flex-col rounded-lg border border-rule bg-sheet shadow-sm">
+          <section aria-label="Chat" className="flex h-[calc(100vh-280px)] min-h-[500px] flex-col pane glass rounded-xl">
             <div className="flex-1 overflow-y-auto p-4 space-y-6" role="log" aria-label="Conversation" aria-live="polite">
               {messages.length === 0 && (
                 <div>
@@ -151,7 +151,7 @@ export function Chat() {
                       className={cn(
                         'inline-block px-4 py-2 rounded-2xl text-left',
                         msg.role === 'assistant'
-                          ? 'border border-rule bg-sheet text-[0.975rem] leading-relaxed text-ink'
+                          ? 'border border-rule bg-sheet/80 text-[0.975rem] leading-relaxed text-ink'
                           : 'bg-pen text-on-accent',
                       )}
                     >

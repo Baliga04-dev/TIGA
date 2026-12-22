@@ -16,13 +16,14 @@ export function DeskSummary() {
 
   if (!card) return null;
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {card.awaiting_approval > 0 && (
-        <p className="rounded-lg border border-mark bg-mark/15 px-4 py-3 text-sm">
+        <p className="pane pane-gold flex items-center gap-3 rounded-lg px-4 py-3 text-sm">
+          <span aria-hidden="true" className="baton baton-gold h-5" />
           <Link to="/outreach" className="font-medium text-ink">{card.awaiting_approval} draft{card.awaiting_approval === 1 ? '' : 's'} waiting for your approval</Link>
         </p>
       )}
-      <Card title="Latest report">
+      <Card title="Latest report" raised>
         {report ? (
           <>
             <p className="font-medium">{report.subject}</p>

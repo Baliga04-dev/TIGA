@@ -39,7 +39,7 @@ export function ReminderWatcher() {
   return (
     <aside aria-label="Due reminders" className="fixed bottom-4 left-4 z-[60] max-w-sm space-y-2">
       {due.map((r) => (
-        <div key={r.id} role="alert" className="rounded-lg border border-mark bg-sheet p-3 shadow-lg">
+        <div key={r.id} role="alert" className="pane pane-gold glass glass-float arrive rounded-lg p-3">
           <p className="flex items-center gap-2 font-medium"><BellRing className="size-4 text-pen" aria-hidden="true" /> {r.text}</p>
           <div className="mt-2 flex gap-2">
             <button className="btn btn-primary btn-sm" onClick={() => close(r.id, 'done')}>Done <span className="sr-only">{r.text}</span></button>

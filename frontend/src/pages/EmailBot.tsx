@@ -155,7 +155,7 @@ export function EmailBot() {
           </select>
         </div>
 
-        <div className="border border-rule rounded-lg overflow-x-auto">
+        <div className="pane overflow-x-auto rounded-lg">
           <table className="w-full text-sm" aria-busy={inboxLoading}>
             <thead>
               <tr className="bg-wash border-b border-rule text-left text-ink-2">

@@ -58,7 +58,7 @@ function DealCard({ deal, onDone, onError }: { deal: Deal; onDone: (m: string) =
   const balanceDue = Math.max(0, deal.amount - deal.advance_paid - deal.balance_paid);
 
   return (
-    <li className="rounded-lg border border-rule bg-sheet p-3 text-sm">
+    <li className="pane rounded-lg p-3 text-sm">
       <p className="font-medium">{name}</p>
       <p className="text-xs text-ink-3">{deal.email}{deal.service && ` · ${deal.service}`}</p>
       <form className="mt-2 flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); act(() => api.editDeal(deal.id, { amount: Number(amount) || 0 }), `Price saved for ${name}`); }}>
@@ -180,14 +180,14 @@ export function Pipeline() {
       {(error || add.error) && <div className="mb-6"><Notice title="Something went wrong">{error ?? add.error}</Notice></div>}
 
       {money && (
-        <dl aria-label="Money" className="mb-8 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-rule bg-rule sm:grid-cols-4">
+        <dl aria-label="Money" className="mb-8 grid grid-cols-2 pane strip overflow-hidden rounded-lg sm:grid-cols-4">
           {([
             ['Open pipeline', rupees(money.pipeline_value)],
             ['Advances to collect', rupees(money.advance_due)],
             ['Balances to collect', rupees(money.balance_due)],
             ['Paid this month', rupees(money.paid_this_month)],
           ] as const).map(([label, value]) => (
-            <div key={label} className="bg-sheet p-3">
+            <div key={label} className="p-3">
               <dt className="text-xs text-ink-2">{label}</dt>
               <dd className="figure text-2xl">{value}</dd>
             </div>

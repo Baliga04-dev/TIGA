@@ -57,7 +57,7 @@ export function WalkInsPanel({ onToast }: { onToast: (m: string) => void }) {
   return (
     <div className="grid gap-8 lg:grid-cols-[20rem_minmax(0,1fr)]">
       <div className="space-y-6">
-        <form onSubmit={plan} className="space-y-3 rounded-lg border border-rule p-4">
+        <form onSubmit={plan} className="space-y-3 pane rounded-lg p-4">
           <h3 className="font-semibold">Plan a walk</h3>
           <Field label="Neighbourhood">{(id) => (
             <select id={id} className="input" value={locality} onChange={(e) => setLocality(e.target.value)}>
@@ -82,7 +82,7 @@ export function WalkInsPanel({ onToast }: { onToast: (m: string) => void }) {
           </button>
         </form>
         {best && best.length > 0 && (
-          <section aria-labelledby="best-title" className="rounded-lg border border-rule p-4">
+          <section aria-labelledby="best-title" className="pane rounded-lg p-4">
             <h3 id="best-title" className="font-semibold">Where the shops are</h3>
             <p className="mt-1 text-xs text-ink-2">Shops left to visit within {radius} km of each centre, most first.</p>
             <ol className="mt-2 space-y-1 text-sm">
@@ -260,7 +260,7 @@ function InboundForm({ onFound }: { onFound: (m: string) => void }) {
     }
   };
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-lg border border-rule p-4">
+    <form onSubmit={submit} className="space-y-3 pane rounded-lg p-4">
       <h3 className="flex items-center gap-2 font-semibold"><Inbox className="size-4" aria-hidden="true" /> A shop messaged you</h3>
       <p className="text-xs text-ink-2">Their first message carries the code from the audit sheet, like "Ref T1042".</p>
       <Field label="Reference code">{(id) => <input id={id} className="input" value={ref} onChange={(e) => setRef(e.target.value)} required placeholder="T1042" />}</Field>
