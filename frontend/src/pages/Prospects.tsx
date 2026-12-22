@@ -60,7 +60,7 @@ function NeedsEmail({ p, onDone, onError }: { p: Prospect; onDone: (m: string) =
         <Problems items={p.problems} />
       </p>
       {p.title && p.title !== p.name && <p className="text-sm text-ink-2">{p.title}</p>}
-      {where && <a href={where} target="_blank" rel="noopener noreferrer" className="text-sm text-pen underline">{where}</a>}
+      {where && <a href={where} target="_blank" rel="noopener noreferrer" className="break-all text-sm text-pen underline">{where}</a>}
       {p.note && <p className="text-xs text-ink-3">{p.note}</p>}
       <form className="mt-2 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); act(() => api.addProspectEmail(p.id, email), `Drafted for ${p.name}. It's in your approval inbox.`); }}>
         <label className="sr-only" htmlFor={`email-${p.id}`}>Email you found for {p.name}</label>
@@ -134,9 +134,9 @@ export function Prospects() {
         {(counts.drafted ?? 0) > 0 && <Link to="/outreach" className="text-sm font-medium text-pen underline">Review drafts</Link>}
       </div>
 
-      <dl aria-label="Prospect counts" className="mb-8 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-rule bg-rule sm:grid-cols-3 lg:grid-cols-6">
+      <dl aria-label="Prospect counts" className="mb-8 grid grid-cols-2 pane strip overflow-hidden rounded-lg sm:grid-cols-3 lg:grid-cols-6">
         {COUNT_LABELS.map(([key, label]) => (
-          <div key={key} className="bg-sheet p-3">
+          <div key={key} className="p-3">
             <dt className="text-xs text-ink-2">{label}</dt>
             <dd className="figure text-2xl">{counts[key] ?? 0}</dd>
           </div>

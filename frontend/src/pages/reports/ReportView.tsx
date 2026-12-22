@@ -21,7 +21,7 @@ function Stats({ items }: { items: Stat[] }) {
   return (
     <dl className="grid grid-cols-2 gap-2 xl:grid-cols-3">
       {items.map((s) => (
-        <div key={s.label} className={cn('rounded-md border border-rule bg-sheet px-3 py-2.5', needsYou(s) && 'shadow-[inset_3px_0_0_rgb(var(--mark))]')}>
+        <div key={s.label} className={cn('pane rounded-md px-3 py-2.5', needsYou(s) && 'pane-gold')}>
           <dt className="text-xs text-ink-2">{s.label}</dt>
           <dd className="figure mt-0.5 text-base">{s.value}</dd>
         </div>
@@ -32,7 +32,7 @@ function Stats({ items }: { items: Stat[] }) {
 
 function ProposalCard({ p }: { p: Proposal }) {
   return (
-    <article className="rounded-lg border border-rule bg-sheet p-4">
+    <article className="pane rounded-lg p-4">
       <div className="flex flex-wrap gap-1.5">
         {p.tags.map((t) => {
           const [label, tone] = TAG_LABEL[t] ?? [t, 'badge-gray'];
@@ -83,7 +83,7 @@ function BlockView({ block }: { block: Block }) {
       );
     case 'issues':
       return (
-        <ul className="divide-y divide-rule rounded-lg border border-rule bg-sheet text-sm">
+        <ul className="divide-y divide-rule pane rounded-lg text-sm">
           {block.items.map((i) => (
             <li key={i.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-2">
               <span className="figure w-8 shrink-0 text-ink-3">#{i.id}</span>

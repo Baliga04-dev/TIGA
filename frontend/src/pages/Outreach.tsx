@@ -25,9 +25,9 @@ function ScorecardStrip({ card }: { card: Scorecard }) {
     ['Awaiting you', card.awaiting_approval],
   ];
   return (
-    <dl aria-label="Outreach scorecard" className="mb-8 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-rule bg-rule sm:grid-cols-4 lg:grid-cols-7">
+    <dl aria-label="Outreach scorecard" className="mb-8 grid grid-cols-2 pane strip overflow-hidden rounded-lg sm:grid-cols-4 lg:grid-cols-7">
       {cells.map(([label, value]) => (
-        <div key={label} className="bg-sheet p-3">
+        <div key={label} className="p-3">
           <dt className="text-xs text-ink-2">{label}</dt>
           <dd className="figure text-2xl">{value}</dd>
         </div>
@@ -55,7 +55,7 @@ function DraftRow({ item, onChanged, onError }: { item: OutreachItem; onChanged:
   };
 
   return (
-    <li className="rounded-lg border border-rule bg-sheet p-4">
+    <li className="pane rounded-lg p-4">
       <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
         <span className="font-medium">{item.email}</span>
         {item.company && <span className="text-ink-2">{item.company}</span>}

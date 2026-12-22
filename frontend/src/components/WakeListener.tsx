@@ -118,11 +118,11 @@ export function WakeListener() {
   }, [on, busy, navigate]);
 
   if (error) {
-    return <p role="alert" className="fixed bottom-4 right-4 z-50 max-w-xs rounded-md bg-sheet px-3 py-2 text-sm shadow-md ring-1 ring-rule">{error}</p>;
+    return <p role="alert" className="fixed bottom-4 right-4 z-50 max-w-xs rounded-md bg-sheet px-3 py-2 text-sm shadow-md ring-1 ring-ink-3/50">{error}</p>;
   }
   if (!on || !recognitionClass()) return null;
   return (
-    <p role="status" className="fixed bottom-4 right-4 z-40 flex items-center gap-2 rounded-full bg-sheet px-3 py-1.5 text-xs text-ink-2 shadow-sm ring-1 ring-rule">
+    <p role="status" className="fixed bottom-4 right-4 z-40 flex items-center gap-2 rounded-full bg-sheet px-3 py-1.5 text-xs text-ink-2 shadow-sm ring-1 ring-ink-3/50">
       <Ear className={armed ? 'size-4 text-mark' : 'size-4'} aria-hidden="true" />
       {busy ? '"Hey Tiga" paused while the mic is in use' : armed ? 'Listening for your command…' : 'Say "Hey Tiga"'}
     </p>

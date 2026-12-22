@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
-  BarChart3, Bot, BookOpen, ClipboardList, Cpu, FileText, Gauge, Inbox, KanbanSquare, Menu, MessageSquare, AudioLines,
+  Bot, BookOpen, ClipboardList, Cpu, FileText, Gauge, Inbox, KanbanSquare, Menu, MessageSquare, AudioLines,
   Megaphone, Moon, Send, Settings as SettingsIcon, Sparkles, Sun, Users, X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { api } from '../services/api';
+import { useMetalLight } from '../hooks/useMetalLight';
 import { useTheme } from '../hooks/useTheme';
 import { ReminderWatcher } from './ReminderWatcher';
 import { WakeListener } from './WakeListener';
@@ -42,8 +43,9 @@ const LEARN: Item = { name: 'Learn', href: '/learn', icon: BookOpen };
 
 function Wordmark() {
   return (
-    <span className="font-display text-[2.1rem] uppercase leading-none tracking-wide text-mark" aria-label="Tiga">
-      Tiga
+    <span className="flex items-center gap-2.5">
+      <img src="/tiga-icon.svg" alt="" width={30} height={30} />
+      <span className="wordmark text-[1.85rem] leading-none">Tiga</span>
     </span>
   );
 }
@@ -79,13 +81,15 @@ function NavGroups({ groups, onNavigate }: { groups: typeof GROUPS; onNavigate: 
                   className={({ isActive }) =>
                     cn(
                       'group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-                      isActive ? 'bg-on-board/10 text-on-board' : 'text-on-board/75 hover:bg-on-board/5 hover:text-on-board',
+                      isActive
+                        ? 'bg-on-board/10 text-on-board shadow-[inset_0_1px_0_rgb(255_255_255/0.14),inset_0_0_0_1px_rgb(255_255_255/0.07)]'
+                        : 'text-on-board/75 hover:bg-on-board/5 hover:text-on-board',
                     )
                   }
                 >
                   {({ isActive }) => (
                     <>
-                      <span aria-hidden="true" className={cn('h-4 w-1 rounded-full', isActive ? 'bg-mark' : 'bg-transparent')} />
+                      <span aria-hidden="true" className={cn('h-4', isActive ? 'baton baton-gold' : 'w-1')} />
                       <item.icon className="size-4 shrink-0" aria-hidden="true" />
                       {item.name}
                     </>
@@ -105,6 +109,7 @@ export function Layout() {
   const [learn, setLearn] = useState(false);
   const { theme, toggle } = useTheme();
   const location = useLocation();
+  useMetalLight();
 
   // The Learn page exists only when the owner enabled it; any failure leaves it hidden.
   useEffect(() => {
@@ -125,8 +130,8 @@ export function Layout() {
         Skip to content
       </a>
 
-      {/* The signboard: Tiga's one loud element. Fixed side panel on large screens, top bar + drawer on phones. */}
-      <header className="sticky top-0 z-40 bg-board text-on-board lg:h-screen lg:overflow-y-auto">
+      {/* The blued-steel plate. Fixed side panel on large screens, top bar + drawer on phones. */}
+      <header className="plate rail sticky top-0 z-40 lg:h-screen lg:overflow-y-auto">
         <div className="flex items-center justify-between px-4 py-3 lg:px-5 lg:pb-6 lg:pt-6">
           <Wordmark />
           <div className="flex items-center gap-1">
@@ -143,11 +148,10 @@ export function Layout() {
             </button>
           </div>
         </div>
-        <nav id="main-nav" aria-label="Main" className={cn('px-2 pb-4 lg:block', open ? 'block' : 'hidden')}>
+        <nav id="main-nav" aria-label="Main" className={cn('px-2 pb-4 lg:block', open ? 'drop-in block' : 'hidden')}>
           <NavGroups groups={groups} onNavigate={() => setOpen(false)} />
         </nav>
         <p className="hidden px-5 pb-6 text-xs text-on-board/75 lg:block">
-          <BarChart3 className="mr-1 inline size-3.5" aria-hidden="true" />
           Freelance desk, Bengaluru
         </p>
       </header>

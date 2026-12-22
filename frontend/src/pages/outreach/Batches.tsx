@@ -42,14 +42,14 @@ export function Batches({ batches, selected, onSelect, onDone, onError }: {
           All kinds
         </button>
         {shown.map((b) => (
-          <button key={b.niche} className="btn btn-secondary btn-sm aria-pressed:border-pen aria-pressed:bg-pen/10"
+          <button key={b.niche} className="btn btn-secondary btn-sm"
             aria-pressed={selected === b.niche} onClick={() => { setAsking(null); onSelect(b.niche); }}>
             {b.label} <span className="figure text-ink-2">{b.drafted}</span>
           </button>
         ))}
       </div>
       {current && (
-        <div className="mt-3 rounded-lg border border-rule bg-wash p-3 text-sm">
+        <div className="mt-3 pane rounded-lg p-3 text-sm">
           <p>
             {current.label}: {current.drafted} waiting, {current.sent} sent, {current.replies} {current.replies === 1 ? 'reply' : 'replies'}
             {current.interested > 0 && `, ${current.interested} interested`}.

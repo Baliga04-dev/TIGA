@@ -34,7 +34,7 @@ export function ActionCards({ actions }: { actions: ToolAction[] }) {
         if (a.status === 'needs_confirmation' && a.pending_id) {
           const decision = decisions[a.pending_id];
           return (
-            <li key={a.pending_id} className="rounded-lg border border-mark bg-mark/20 p-3">
+            <li key={a.pending_id} className="pane pane-gold rounded-lg p-3">
               <p className="flex items-center gap-2 font-medium">
                 <ShieldQuestion className="size-4" aria-hidden="true" /> Needs your go-ahead
               </p>

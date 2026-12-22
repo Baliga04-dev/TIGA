@@ -38,10 +38,12 @@ export function Dashboard() {
       />
 
       <TodayPanel />
-      <div className="mb-12 grid grid-cols-1 gap-10 lg:grid-cols-2">
-        <RemindersNotes />
+      <div className="mb-12 grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+        <div className="space-y-6">
+          <RemindersNotes />
+          <Routines />
+        </div>
         <DeskSummary />
-        <Routines />
       </div>
 
       <h2 className="mb-1 text-lg font-semibold">Inbox, last 7 days</h2>
@@ -66,7 +68,7 @@ export function Dashboard() {
       <dl className="mb-10 flex flex-wrap gap-x-10 gap-y-3 border-y border-rule py-4">
         {figures.map((f) => (
           <div key={f.label} className="flex items-baseline gap-2">
-            <dd className="figure text-3xl">{f.value}</dd>
+            <dd className="dial-type text-3xl tabular-nums">{f.value}</dd>
             <dt className="text-sm text-ink-2">{f.label}</dt>
           </div>
         ))}
@@ -101,7 +103,7 @@ export function Dashboard() {
                 {topics.map(([topic, n]) => (
                   <li key={topic} className="grid grid-cols-[10rem_1fr_2rem] items-center gap-3">
                     <span className="truncate">{topic.replace(/_/g, ' ')}</span>
-                    <span className="h-2 rounded-sm bg-wash" aria-hidden="true">
+                    <span className="h-2 overflow-hidden rounded-sm bg-wash" aria-hidden="true">
                       <span className="block h-full rounded-sm bg-pen" style={{ width: `${(n / topCount) * 100}%` }} />
                     </span>
                     <span className="text-right tabular-nums text-ink-2">{n}</span>

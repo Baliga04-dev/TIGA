@@ -9,9 +9,9 @@ export function PageHeader({ title, description, action }: {
   action?: ReactNode;
 }) {
   return (
-    <div className="mb-8 flex flex-col gap-4 border-b border-rule pb-6 sm:flex-row sm:items-end sm:justify-between">
+    <div className="mb-8 flex flex-col gap-4 machined pb-6 sm:flex-row sm:items-end sm:justify-between">
       <div className="max-w-2xl">
-        <h1 className="text-[1.75rem] font-semibold leading-tight">{title}</h1>
+        <h1 className="text-[2.1rem] leading-tight">{title}</h1>
         {description && <p className="mt-1.5 max-w-[65ch] text-ink-2">{description}</p>}
       </div>
       {action && <div className="flex flex-wrap items-center gap-2">{action}</div>}
@@ -21,7 +21,7 @@ export function PageHeader({ title, description, action }: {
 
 /**
  * A titled section. Plain sections sit on the page, separated by a rule;
- * `raised` ones are a sheet of paper for things you work inside (a chat, a form).
+ * `raised` ones are a pane of glass for things you work inside (a chat, a form).
  */
 export function Card({ title, children, action, className = '', raised = false }: {
   title?: string;
@@ -31,9 +31,9 @@ export function Card({ title, children, action, className = '', raised = false }
   raised?: boolean;
 }) {
   return (
-    <section className={cn(raised && 'rounded-xl border border-rule bg-sheet shadow-[0_1px_2px_rgb(var(--board)/0.06),0_12px_28px_-18px_rgb(var(--board)/0.25)]', className)}>
+    <section className={cn(raised && 'pane glass rounded-xl', className)}>
       {title && (
-        <div className={cn('flex items-center justify-between gap-3', raised ? 'border-b border-rule px-5 pb-3 pt-4' : 'mb-3')}>
+        <div className={cn('flex items-center justify-between gap-3', raised ? 'machined px-5 pb-3 pt-4' : 'mb-3')}>
           <h2 className="text-base font-semibold">{title}</h2>
           {action && <div>{action}</div>}
         </div>
@@ -170,7 +170,7 @@ export function Modal({ title, onClose, wide = false, children }: {
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4"
+      className="fade-in fixed inset-0 z-50 flex items-center justify-center bg-board/55 p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -182,11 +182,11 @@ export function Modal({ title, onClose, wide = false, children }: {
         aria-labelledby={titleId}
         tabIndex={-1}
         className={cn(
-          'w-full max-h-[90vh] animate-dialog-in overflow-hidden rounded-xl border border-rule bg-sheet shadow-xl',
+          'pane glass glass-float arrive max-h-[90vh] w-full overflow-hidden rounded-xl',
           wide ? 'max-w-3xl' : 'max-w-2xl',
         )}
       >
-        <div className="flex items-center justify-between gap-4 p-4 border-b border-rule">
+        <div className="flex items-center justify-between gap-4 machined p-4">
           <h2 id={titleId} className="font-semibold truncate">{title}</h2>
           <button type="button" onClick={onClose} className="btn btn-ghost p-1.5" aria-label="Close">
             <X size={20} aria-hidden="true" />
@@ -210,10 +210,12 @@ export function Toast({ message, onDone }: { message: string; onDone: () => void
   return (
     <div
       role="status"
-      className="fixed bottom-4 right-4 z-[60] flex items-center gap-2 rounded-lg bg-ledger px-4 py-3 text-sm font-medium text-on-accent shadow-lg"
+      className="arrive-up fixed bottom-4 right-4 z-[60]"
     >
-      <Check className="size-4" aria-hidden="true" />
-      {message}
+      <div className="pane glass glass-float flex items-center gap-2 rounded-lg px-4 py-3 text-sm font-medium">
+        <Check className="size-4 text-ledger" aria-hidden="true" />
+        {message}
+      </div>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-/* Interface: Geist (Latin + Latin-extended). Wordmark only: Big Shoulders Display (the signboard face). Bundled for offline use. */
+/* Interface: Geist. Page titles, big figures, the dial and the wordmark: Jost. Both bundled for offline use. */
 @font-face {
   font-family: 'Geist Variable';
   font-style: normal;
@@ -16,51 +16,112 @@
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 @font-face {
-  font-family: 'Big Shoulders Display';
-  font-weight: 900;
+  font-family: 'Jost';
+  font-style: normal;
   font-display: swap;
-  src: url('./assets/fonts/big-shoulders-display-latin-900-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  src: url('./assets/fonts/jost-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Jost';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('./assets/fonts/jost-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-/* Tokens are space-separated RGB channels so Tailwind can apply opacity (bg-pen/10).
-   Roles: board = the signboard nav panel; pen = the one action colour; mark = signal yellow, used only for
-   "you are here" and "do this next"; ledger/flag = good/bad states. */
+/* The look is a steel-cased watch: silver dial, blued hands, gold indices, a crystal over the top.
+   Tokens are space-separated RGB channels so Tailwind can apply opacity (bg-pen/10).
+   Roles: board = the blued-steel plate (nav, the numbers panel); pen = the one action colour, blued steel;
+   mark = gold, used only for "you are here" and "do this next"; ledger/flag = good/bad states.
+   --metal and --gold are the polished edges; --rays is the sunburst dial the page sits on. */
 :root {
-  --paper: 245 246 243;   /* #F5F6F3 page */
-  --sheet: 255 255 255;   /* raised surfaces, fields */
-  --wash: 236 238 233;    /* #ECEEE9 inset areas */
-  --rule: 222 226 220;    /* #DEE2DC lines */
-  --ink: 21 26 23;        /* #151A17 */
-  --ink-2: 75 85 79;      /* #4B554F */
-  --ink-3: 98 108 102;    /* #626C66 */
-  --pen: 19 107 80;       /* #136B50 action green */
-  --ledger: 19 107 80;    /* positive = action green */
-  --flag: 178 58 46;      /* #B23A2E */
-  --mark: 242 194 48;     /* #F2C230 signal yellow */
-  --board: 15 77 58;      /* #0F4D3A enamel signboard green */
-  --on-board: 238 243 239;
+  --paper: 232 235 240;   /* #E8EBF0 silver page */
+  --sheet: 252 253 254;   /* opaque raised surfaces */
+  --wash: 219 224 232;    /* #DBE0E8 inset areas */
+  --rule: 190 198 210;    /* #BEC6D2 lines */
+  --ink: 19 23 34;        /* #131722 */
+  --ink-2: 62 70 88;      /* #3E4658 */
+  --ink-3: 80 88 106;     /* #50586A */
+  --pen: 43 63 138;       /* #2B3F8A blued steel */
+  --ledger: 14 92 98;     /* #0E5C62 */
+  --flag: 160 36 52;      /* #A02434 garnet */
+  --mark: 205 165 84;     /* #CDA554 gold */
+  --board: 24 31 62;      /* #181F3E */
+  --on-board: 232 236 244;
   --on-accent: 255 255 255;
+  --glass: 255 255 255;
+  --glass-a: 0.86;
+  --glass-b: 0.56;
+  --glint: 255 255 255;
+  --bevel: 0.95;
+  --cast: 30 40 78 / 0.3;
+  --cut: 30 40 78 / 0.16;
+  --steel-a: 253 254 255;
+  --steel-b: 218 224 232;
+  --metal: linear-gradient(135deg, #dfe4eb 0%, #8b95a5 14%, #f6f8fa 24%, #a2acba 38%, #717b8c 52%, #c9d0da 63%, #f6f8fa 72%, #8f99a9 86%, #c3cad5 100%);
+  --gold: linear-gradient(135deg, #f6e4b8 0%, #a27b34 22%, #e4c27c 42%, #8f6b2b 62%, #d9b566 82%, #f8ebc9 100%);
+  --ground: #e8ebf0;
+  --rays: conic-gradient(from 0deg at 84% -12%, #e8ebf0 150deg, #f8fafc 163deg, #dde2e9 174deg, #f2f4f8 189deg, #d9dfe7 201deg, #eff2f6 213deg, #e0e5ec 226deg, #f6f8fa 240deg, #dce1e9 252deg, #eceff4 270deg);
+  --badge-good: #cbe4e4;  --badge-good-ink: #0b464a;
+  --badge-bad: #f3d6da;   --badge-bad-ink: #7c1b2a;
+  --badge-wait: #f1e0b6;  --badge-wait-ink: #513c0d;
+  --badge-info: #d5def6;  --badge-info-ink: #22357a;
+  --badge-plain: #d6dce5; --badge-plain-ink: #333b4d;
   color-scheme: light;
+
+  /* The same in both themes: the blued-steel plate, its sheen, and the motion curves. */
+  --blued: linear-gradient(105deg, #2a3777 0%, #3f5bb0 34%, #2d4391 58%, #43367f 100%);
+  --garnet: linear-gradient(105deg, #7d1b2b 0%, #b03348 40%, #8a2032 100%);
+  --font-dial: 'Jost', 'Geist Variable', sans-serif;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --paper: 14 19 17;    --sheet: 21 27 24;   --wash: 27 35 32;    --rule: 41 51 46;
-    --ink: 231 236 233;   --ink-2: 167 178 172; --ink-3: 140 152 145;
-    --pen: 92 196 156;    --ledger: 92 196 156; --flag: 240 138 126; --mark: 242 194 48;
-    --board: 11 51 38;    --on-board: 231 236 233; --on-accent: 10 20 16;
+    --paper: 12 15 23;    --sheet: 24 29 41;   --wash: 33 39 54;    --rule: 56 64 82;
+    --ink: 232 236 244;   --ink-2: 174 182 198; --ink-3: 150 159 177;
+    --pen: 156 180 246;   --ledger: 118 205 200; --flag: 244 142 150; --mark: 221 184 108;
+    --board: 18 24 48;    --on-board: 232 236 244; --on-accent: 12 16 30;
+    --glass: 176 194 232; --glass-a: 0.11;     --glass-b: 0.045;
+    --glint: 235 242 255; --bevel: 0.1;        --cast: 0 0 0 / 0.55; --cut: 0 0 0 / 0.4;
+    --steel-a: 46 53 71;  --steel-b: 33 39 54;
+    --metal: linear-gradient(135deg, #aeb8c9 0%, #4a5366 16%, #8d97aa 31%, #2f3646 50%, #6d778b 67%, #39414f 84%, #a3adbf 100%);
+    --gold: linear-gradient(135deg, #f0d9a4 0%, #8f6e34 22%, #dcb972 42%, #7b5d2a 62%, #cba760 82%, #f3dfb0 100%);
+    --ground: #0c0f17;
+    --rays: conic-gradient(from 0deg at 84% -12%, #0c0f17 150deg, #161c2b 163deg, #0d1019 174deg, #1b2234 189deg, #0f131e 201deg, #171d2d 213deg, #0c0f17 226deg, #1a2133 240deg, #0e121c 252deg, #131826 270deg);
+    --badge-good: #16383c; --badge-good-ink: #b4e4e1;
+    --badge-bad: #48202a;  --badge-bad-ink: #f6c3c8;
+    --badge-wait: #45371a; --badge-wait-ink: #f0d9a4;
+    --badge-info: #222e58; --badge-info-ink: #c6d4fb;
+    --badge-plain: #2b3245; --badge-plain-ink: #ced5e3;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --paper: 14 19 17;    --sheet: 21 27 24;   --wash: 27 35 32;    --rule: 41 51 46;
-  --ink: 231 236 233;   --ink-2: 167 178 172; --ink-3: 140 152 145;
-  --pen: 92 196 156;    --ledger: 92 196 156; --flag: 240 138 126; --mark: 242 194 48;
-  --board: 11 51 38;    --on-board: 231 236 233; --on-accent: 10 20 16;
+  --paper: 12 15 23;    --sheet: 24 29 41;   --wash: 33 39 54;    --rule: 56 64 82;
+  --ink: 232 236 244;   --ink-2: 174 182 198; --ink-3: 150 159 177;
+  --pen: 156 180 246;   --ledger: 118 205 200; --flag: 244 142 150; --mark: 221 184 108;
+  --board: 18 24 48;    --on-board: 232 236 244; --on-accent: 12 16 30;
+  --glass: 176 194 232; --glass-a: 0.11;     --glass-b: 0.045;
+  --glint: 235 242 255; --bevel: 0.1;        --cast: 0 0 0 / 0.55; --cut: 0 0 0 / 0.4;
+  --steel-a: 46 53 71;  --steel-b: 33 39 54;
+  --metal: linear-gradient(135deg, #aeb8c9 0%, #4a5366 16%, #8d97aa 31%, #2f3646 50%, #6d778b 67%, #39414f 84%, #a3adbf 100%);
+  --gold: linear-gradient(135deg, #f0d9a4 0%, #8f6e34 22%, #dcb972 42%, #7b5d2a 62%, #cba760 82%, #f3dfb0 100%);
+  --ground: #0c0f17;
+  --rays: conic-gradient(from 0deg at 84% -12%, #0c0f17 150deg, #161c2b 163deg, #0d1019 174deg, #1b2234 189deg, #0f131e 201deg, #171d2d 213deg, #0c0f17 226deg, #1a2133 240deg, #0e121c 252deg, #131826 270deg);
+  --badge-good: #16383c; --badge-good-ink: #b4e4e1;
+  --badge-bad: #48202a;  --badge-bad-ink: #f6c3c8;
+  --badge-wait: #45371a; --badge-wait-ink: #f0d9a4;
+  --badge-info: #222e58; --badge-info-ink: #c6d4fb;
+  --badge-plain: #2b3245; --badge-plain-ink: #ced5e3;
   color-scheme: dark;
 }
 
@@ -69,84 +130,201 @@
     font-size: 15px;
     font-feature-settings: 'ss01' 1;
     -webkit-text-size-adjust: 100%;
+    background: var(--ground);
+    scrollbar-color: rgb(var(--ink-3) / 0.55) transparent;
   }
 
   body {
-    @apply bg-paper font-sans text-ink antialiased;
+    @apply font-sans text-ink antialiased;
     line-height: 1.5;
     font-feature-settings: 'tnum' 1;
+    accent-color: rgb(var(--pen));
+    caret-color: rgb(var(--pen));
+  }
+  /* The sunburst sits still while the page scrolls over it. */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: var(--rays);
   }
 
   h1, h2, h3 {
     @apply font-sans text-ink;
     letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  h1 {
+    font-family: var(--font-dial);
+    font-weight: 500;
+    letter-spacing: -0.015em;
   }
 
   a { @apply text-pen; }
+  p a:not(.btn) {
+    text-decoration: underline;
+    text-decoration-color: rgb(var(--pen) / 0.45);
+    text-underline-offset: 0.2em;
+  }
+  p a:not(.btn):hover, .plate p a:not(.btn) { text-decoration-color: currentColor; }
 
   :focus-visible {
     outline: 2px solid rgb(var(--pen));
     outline-offset: 2px;
     border-radius: 4px;
   }
+  .plate :focus-visible { outline-color: rgb(var(--mark)); }
 
-  ::selection { background: rgb(var(--mark) / 0.7); }
+  ::selection { background: rgb(var(--mark) / 0.45); }
 
+  /* Less motion, not none: colours and fades stay, nothing travels. */
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
+      transition-property: color, background-color, border-color, opacity !important;
       scroll-behavior: auto !important;
     }
+    ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
   }
 }
 
 @layer components {
+  /* A pane of glass held in a polished steel edge. The edge catches the light nearest the pointer
+     (--lx/--ly come from useMetalLight). `glass` adds the frosting, for the few panes that deserve it
+     and anything that floats over content; long lists stay plain so scrolling stays cheap. */
+  .pane {
+    position: relative;
+    background: linear-gradient(160deg, rgb(var(--glass) / var(--glass-a)), rgb(var(--glass) / var(--glass-b)));
+    box-shadow:
+      inset 0 var(--edge, 1.5px) 0 calc(var(--edge, 1.5px) * 0.75) rgb(255 255 255 / calc(var(--bevel) * 0.7)),
+      0 0 0 0.5px rgb(var(--ink-3) / 0.35),
+      0 1px 2px rgb(var(--cast)),
+      0 18px 32px -24px rgb(var(--cast));
+  }
+  .pane::before, .pane::after, .plate-edge::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    padding: var(--edge, 1.5px);
+    background: var(--metal);
+    -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    pointer-events: none;
+  }
+  .pane::after {
+    background: radial-gradient(13rem circle at var(--lx, 50%) var(--ly, 0), rgb(var(--glint)), transparent 72%);
+    opacity: 0;
+    transition: opacity 200ms ease;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .pane:hover::after { opacity: 1; }
+  }
+  .pane-gold::before { background: var(--gold); }
+  .glass, .plate-edge { --edge: 2px; }
+  .glass {
+    -webkit-backdrop-filter: blur(16px) saturate(1.3);
+    backdrop-filter: blur(16px) saturate(1.3);
+  }
+  /* Panes that float over content need more body to stay readable. */
+  .glass-float {
+    background: linear-gradient(160deg, rgb(var(--sheet) / 0.97), rgb(var(--sheet) / 0.91));
+    box-shadow: inset 0 1.5px 0 rgb(255 255 255 / var(--bevel)), 0 24px 48px -18px rgb(var(--cast));
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .pane, .glass-float { background: rgb(var(--sheet)); }
+    .glass { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  }
+  @media (forced-colors: active) {
+    .pane, .plate-edge { border: 1px solid; }
+  }
+
+  /* The blued-steel plate: brushed, dark, the colour the metal turns when it's heated. */
+  .plate {
+    color: rgb(var(--on-board));
+    background:
+      repeating-linear-gradient(90deg, rgb(255 255 255 / 0.02) 0 1px, transparent 1px 3px),
+      linear-gradient(168deg, #26336a 0%, #1a2350 34%, #151a3a 62%, #251d47 100%);
+  }
+  /* The nav is a machined bar: its open side has a polished edge. */
+  .rail { border-bottom: 2px solid; border-image: linear-gradient(90deg, #8b95a6, #eef1f6 22%, #6c7587 48%, #d9dfe8 72%, #7d8697) 1; }
+  @media (min-width: 1024px) {
+    .rail { border-bottom: 0; border-right: 2px solid; border-image: linear-gradient(180deg, #e9edf3, #7d8697 18%, #dfe4ec 40%, #5f687a 62%, #c3cad6 82%, #7d8697) 1; }
+  }
+  .plate-edge { position: relative; box-shadow: 0 1px 2px rgb(var(--cast)), 0 22px 36px -24px rgb(var(--cast)); }
+
+  /* Cells in a strip of figures, parted by hairlines. */
+  .strip > * { box-shadow: 1px 1px 0 0 rgb(var(--rule) / 0.7); }
+  .dial-type, .strip dd { font-family: var(--font-dial); font-weight: 500; }
+
+  /* A rule cut into the metal: a dark line with a lit lower lip. */
+  .machined { border-bottom: 1px solid rgb(var(--rule)); box-shadow: 0 1px 0 rgb(255 255 255 / calc(var(--bevel) * 0.8)); }
+
+  /* An hour index. Gold marks where you are and what's next; steel marks the rest. */
+  .baton { width: 4px; flex-shrink: 0; border-radius: 1px; background: linear-gradient(90deg, #eef1f5, #a3acbb 45%, #636d7e); box-shadow: 0 1px 1px rgb(0 0 0 / 0.25); }
+  .baton-gold { background: linear-gradient(90deg, #f6e4b8, #d2aa58 45%, #96712e); }
+
+  /* The wordmark is an applied steel emblem, the one place type is made of metal. */
+  .wordmark {
+    font-family: var(--font-dial);
+    font-weight: 600;
+    background: linear-gradient(178deg, #ffffff 18%, #aeb8ca 52%, #eef2f8 60%, #c3cbd9 86%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
   /* Buttons */
   .btn {
-    @apply inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 text-sm font-medium transition;
+    @apply inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 text-sm font-medium;
     @apply border border-transparent;
+    transition: transform 160ms var(--ease-out), color 150ms ease, background-color 150ms ease,
+      background-position 260ms ease, border-color 150ms ease, box-shadow 150ms ease;
   }
-  .btn:not(:disabled):active { transform: translateY(1px) scale(0.985); }
+  .btn:not(:disabled):active { transform: scale(0.97); }
   .btn:disabled { @apply cursor-not-allowed opacity-50; }
   .btn-sm { @apply px-2.5 py-1.5 text-[0.8125rem]; }
   .btn-lg { @apply px-5 py-3 text-base; }
-  .btn-primary { @apply bg-pen text-on-accent hover:bg-pen/90; }
-  .btn-success { @apply bg-ledger text-on-accent hover:bg-ledger/90; }
-  .btn-danger { @apply bg-flag text-on-accent hover:bg-flag/90; }
-  .btn-secondary { @apply border-rule bg-sheet text-ink hover:bg-wash; }
-  .btn-ghost { @apply text-ink-2 hover:bg-wash hover:text-ink; }
-  a.btn-primary, a.btn-success, a.btn-danger { @apply text-on-accent; }
+  .btn-primary, .btn-success, .btn-danger, a.btn-primary, a.btn-success, a.btn-danger { color: #fff; }
+  .btn-primary, .btn-success, .btn-danger {
+    background: var(--blued) 0 0 / 190% 100%;
+    border-color: #1d2857;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.32), inset 0 -1px 0 rgb(0 0 0 / 0.22), 0 1px 2px rgb(var(--cast));
+  }
+  .btn-danger { background-image: var(--garnet); border-color: #5f1220; }
+  .btn-primary:not(:disabled):hover, .btn-success:not(:disabled):hover, .btn-danger:not(:disabled):hover { background-position: 45% 0; }
+  .btn-secondary {
+    @apply text-ink;
+    background: linear-gradient(180deg, rgb(var(--steel-a)), rgb(var(--steel-b)));
+    border-color: rgb(var(--ink-3) / 0.45);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / var(--bevel)), 0 1px 1.5px rgb(var(--cut));
+  }
+  .btn-secondary:not(:disabled):hover { border-color: rgb(var(--ink-3)); }
+  .btn-secondary[aria-pressed='true'] { @apply border-pen text-pen; box-shadow: inset 0 1px 3px rgb(var(--cut)), inset 0 0 0 1px rgb(var(--pen)); }
+  .btn-ghost { @apply text-ink-2 hover:bg-ink/5 hover:text-ink; }
+  .btn-ghost[aria-pressed='true'] { @apply bg-ink/10 text-ink; }
   a.btn-secondary, a.btn-ghost { @apply text-ink; }
 
-  /* Form fields */
+  /* Form fields: cut into the surface, so the shadow falls inside. */
   .label { @apply mb-1.5 block text-sm font-medium text-ink; }
   .input {
-    @apply w-full rounded-lg border border-rule bg-sheet px-3 py-2 text-sm text-ink placeholder:text-ink-3;
+    @apply w-full rounded-lg border bg-sheet/75 px-3 py-2 text-sm text-ink placeholder:text-ink-3;
     @apply transition-colors hover:border-ink-3 disabled:opacity-60;
+    border-color: rgb(var(--ink-3) / 0.5);
+    box-shadow: inset 0 1px 2px rgb(var(--cut)), 0 1px 0 rgb(255 255 255 / calc(var(--bevel) * 0.8));
   }
   .input[readonly] { @apply bg-wash; }
 
   /* Status badges */
   .badge { @apply inline-flex items-center rounded-sm px-2 py-0.5 text-xs font-medium; }
-  .badge-green { background: #d6e6da; color: #174d33; }
-  .badge-red { background: #f0d9d5; color: #7f241d; }
-  .badge-amber { background: #f4e6a3; color: #4a3b00; }
-  .badge-blue { background: #d9e1f2; color: #1f3f7a; }
-  .badge-gray { background: #dadfd3; color: #2f3d36; }
-  :root[data-theme="dark"] .badge-green { background: #1f3d2c; color: #b9e3c8; }
-  :root[data-theme="dark"] .badge-red { background: #4a2220; color: #f4c2bc; }
-  :root[data-theme="dark"] .badge-amber { background: #4a3d0f; color: #f3e09a; }
-  :root[data-theme="dark"] .badge-blue { background: #1e2c4a; color: #c4d4f5; }
-  :root[data-theme="dark"] .badge-gray { background: #2c3530; color: #cbd5ce; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) .badge-green { background: #1f3d2c; color: #b9e3c8; }
-    :root:not([data-theme="light"]) .badge-red { background: #4a2220; color: #f4c2bc; }
-    :root:not([data-theme="light"]) .badge-amber { background: #4a3d0f; color: #f3e09a; }
-    :root:not([data-theme="light"]) .badge-blue { background: #1e2c4a; color: #c4d4f5; }
-    :root:not([data-theme="light"]) .badge-gray { background: #2c3530; color: #cbd5ce; }
-  }
+  .badge-green { background: var(--badge-good); color: var(--badge-good-ink); }
+  .badge-red { background: var(--badge-bad); color: var(--badge-bad-ink); }
+  .badge-amber { background: var(--badge-wait); color: var(--badge-wait-ink); }
+  .badge-blue { background: var(--badge-info); color: var(--badge-info-ink); }
+  .badge-gray { background: var(--badge-plain); color: var(--badge-plain-ink); }
 
   .divider { @apply my-4 border-t border-rule; }
 
@@ -156,12 +334,37 @@
 
   /* Numbers line up in columns everywhere. */
   .figure { @apply font-semibold tabular-nums tracking-tight; }
+
+  /* Things that arrive: they start slightly small and faded, and can be interrupted midway. */
+  .arrive { transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out); }
+  .arrive-up { transition: opacity 400ms ease, transform 400ms ease; }
+  .fade-in { transition: opacity 200ms ease; }
+  @starting-style {
+    .arrive { opacity: 0; transform: scale(0.96); }
+    .arrive-up { opacity: 0; transform: translateY(100%); }
+    .fade-in { opacity: 0; }
+  }
+  .drop-in { transform-origin: top; transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out); }
+  @starting-style { .drop-in { opacity: 0; transform: translateY(-8px); } }
+
+  /* The dial on the dashboard. Hands turn about the centre of a 200-unit face. */
+  .dial { position: relative; aspect-ratio: 1; border-radius: 50%; padding: 0.55rem;
+    background: conic-gradient(from 18deg, #f7f9fc, #8a93a3 38deg, #dfe4ec 74deg, #666f80 118deg, #cfd6e0 164deg, #f7f9fc 200deg, #7a8393 250deg, #d9dfe8 300deg, #868f9f 336deg, #f7f9fc);
+    box-shadow: 0 10px 22px -8px rgb(4 7 24 / 0.75), 0 1px 1px rgb(4 7 24 / 0.5); }
+  .dial-face { position: relative; height: 100%; border-radius: 50%; overflow: hidden;
+    background: radial-gradient(circle, transparent 52%, rgb(60 70 100 / 0.22) 100%),
+      conic-gradient(from 10deg, #f4f6f9, #cfd6df 24deg, #eef1f5 52deg, #c6ced9 86deg, #f6f8fa 122deg, #d2d9e2 160deg, #f1f4f7 196deg, #c8d0db 238deg, #f5f7fa 280deg, #d3dae3 322deg, #f4f6f9);
+    box-shadow: inset 0 2px 5px rgb(10 16 45 / 0.5), inset 0 -1px 0 rgb(255 255 255 / 0.7); }
+  /* The crystal: one soft reflection across the upper left. */
+  .dial-face::after { content: ''; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+    background: radial-gradient(120% 90% at 22% -8%, rgb(255 255 255 / 0.62), rgb(255 255 255 / 0.1) 44%, transparent 45%); }
+  .dial-hand { transform-origin: 100px 100px; transition: transform 900ms var(--ease-in-out); }
 }
 
 @layer utilities {
-  /* The one flourish: a marker swipe behind the thing to do next. */
+  /* Gold behind the thing to do next. */
   .highlight {
-    background: linear-gradient(transparent 12%, rgb(var(--mark)) 12%, rgb(var(--mark)) 88%, transparent 88%);
+    background: linear-gradient(transparent 12%, rgb(var(--mark) / 0.42) 12%, rgb(var(--mark) / 0.42) 88%, transparent 88%);
     padding: 0 0.25em;
     margin: 0 -0.25em;
     -webkit-box-decoration-break: clone;

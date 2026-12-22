@@ -99,7 +99,7 @@ function AddPerson({ onAdded }: { onAdded: (c: Contact) => void }) {
     }
   };
   return (
-    <form onSubmit={submit} className="mt-5 space-y-3 rounded-lg border border-rule p-4">
+    <form onSubmit={submit} className="mt-5 space-y-3 pane rounded-lg p-4">
       <h3 className="font-semibold">Add someone you know</h3>
       <Field label="Name">{(id) => <input id={id} className="input" value={name} onChange={(e) => setName(e.target.value)} required autoComplete="off" />}</Field>
       <Field label="WhatsApp number">{(id) => <input id={id} className="input" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" required />}</Field>

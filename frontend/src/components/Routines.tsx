@@ -41,7 +41,7 @@ export function Routines() {
   const act = (p: Promise<unknown>) => p.then(refresh).catch((e) => setError(e instanceof Error ? e.message : 'That did not work'));
 
   return (
-    <Card title="Routines">
+    <Card title="Routines" raised>
       {items === null ? (
         <div className="space-y-2" aria-busy="true" aria-label="Loading routines">
           <div className="skeleton h-5 w-3/4" />
