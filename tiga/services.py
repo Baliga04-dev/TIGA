@@ -65,6 +65,17 @@ def get_store() -> Store:
         return _store
 
 
+def mail_domain_exists(domain: str) -> bool:
+    """True unless DNS says the domain doesn't exist; a DNS outage counts as fine so sending isn't blocked by it."""
+    import socket
+
+    try:
+        socket.getaddrinfo(domain, 25)
+    except socket.gaierror as exc:
+        return exc.errno not in (socket.EAI_NONAME, getattr(socket, "EAI_NODATA", -5))
+    return True
+
+
 def get_mailer() -> Mailer:
     global _mailer
     store = get_store()
@@ -73,7 +84,8 @@ def get_mailer() -> Mailer:
             import marketing
 
             _mailer = Mailer(store, send_email, postal_address=config.POSTAL_ADDRESS, hard_cap=config.OUTREACH_DAILY_CAP,
-                             privacy_url=marketing.privacy_url(), sender_name=marketing.owner_name())
+                             privacy_url=marketing.privacy_url(), sender_name=marketing.owner_name(),
+                             domain_ok=mail_domain_exists)
         return _mailer
 
 

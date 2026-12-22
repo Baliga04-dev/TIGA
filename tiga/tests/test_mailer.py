@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from mailer import Mailer, MailerError
+from mailer import PAUSE_KEY, UNCONFIRMED, Mailer, MailerError
 from store import Store
 
 T0 = datetime(2026, 10, 21, 10, 0, tzinfo=timezone.utc)  # a Wednesday
@@ -354,3 +354,41 @@ def test_any_other_reply_is_a_reminder_to_read_it_but_no_draft(mailer, store):
     mailer.check_replies(threads(**{row["thread_id"]: [("owner@acme.io", "What would it cost?")]}), now=T0)
     assert store.list_outreach("drafted") == []
     assert any("Acme" in r["text"] for r in store.list_reminders("pending"))
+
+
+def test_an_address_from_the_map_alone_is_flagged(mailer):
+    row = mailer.draft(email="cafe@gmail.com", subject="s", body="b",
+                       source_note="OpenStreetMap listing (c) OpenStreetMap contributors (Cafe)")
+    assert UNCONFIRMED in row["warnings"]
+    assert draft(mailer)["warnings"] == ""
+
+
+def test_a_domain_with_no_mail_server_goes_back_to_drafts(store, sender):
+    m = Mailer(store, sender, postal_address=ADDRESS, gap_seconds=lambda: 0, domain_ok=lambda d: d != "gone.example")
+    bad = m.draft(email="a@gone.example", subject="s", body="b")
+    good = draft(m)
+    m.approve(bad["id"]); m.approve(good["id"])
+    assert m.send_next(now=T0)["id"] == good["id"]
+    assert m.get(bad["id"])["status"] == "drafted" and "gone.example" in m.get(bad["id"])["last_error"]
+    assert [to for to, *_ in sender.sent] == ["owner@acme.io"]
+
+
+def test_two_bounces_in_the_last_ten_pause_sending_until_resumed(mailer, store, sender):
+    for i in range(4):
+        mailer.approve(draft(mailer, email=f"p{i}@c{i}.io")["id"])
+    for i in range(3):
+        mailer.send_next(now=T0 + timedelta(minutes=11 * i))
+    daemon = [{"from": "mailer-daemon@googlemail.com", "body": "Address not found"}]
+    threads = {"t1": daemon, "t2": daemon}
+    mailer.check_replies(lambda t: threads.get(t, []), now=T0 + timedelta(hours=1))
+    assert "2 of the last 3" in store.get_value(PAUSE_KEY)
+    assert mailer.send_next(now=T0 + timedelta(hours=2)) is None
+    store.set_value(PAUSE_KEY, "")   # the owner presses Resume
+    assert mailer.send_next(now=T0 + timedelta(hours=2))
+
+
+def test_one_bounce_does_not_pause(mailer, store):
+    mailer.approve(draft(mailer)["id"])
+    mailer.send_next(now=T0)
+    mailer.check_replies(lambda t: [{"from": "mailer-daemon@googlemail.com", "body": "x"}], now=T0 + timedelta(hours=1))
+    assert store.get_value(PAUSE_KEY) == ""
