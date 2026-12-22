@@ -124,6 +124,7 @@ async def _lab_watch_loop() -> None:
 
 OUTREACH_TICK_SECONDS = 300
 REPLY_CHECK_SECONDS = 2 * 3600   # replies are read every two hours in the day, not only at the daily run
+BOUNCE_CHECK_SECONDS = 240   # and this long after a send, so a dead address pauses sending quickly
 
 
 async def _outreach_loop() -> None:
@@ -131,14 +132,17 @@ async def _outreach_loop() -> None:
     two hours from 09:00 to 22:00 so an interested owner hears back the same day."""
     import time
 
-    last_replies = time.monotonic()
+    last_replies = last_send = time.monotonic()
     while True:
         await _sleep(OUTREACH_TICK_SECONDS)
         try:
-            await asyncio.to_thread(services.get_mailer().send_next)
+            if await asyncio.to_thread(services.get_mailer().send_next):
+                last_send = time.monotonic()
         except Exception:
             logger.exception("Outreach send tick failed; will retry")
-        if time.monotonic() - last_replies < REPLY_CHECK_SECONDS or not 9 <= _local_now().hour < 22:
+        # every two hours, and soon after a send, since bounces come back within seconds
+        bounce_check = last_send > last_replies and time.monotonic() - last_send >= BOUNCE_CHECK_SECONDS
+        if not (bounce_check or time.monotonic() - last_replies >= REPLY_CHECK_SECONDS) or not 9 <= _local_now().hour < 22:
             continue
         last_replies = time.monotonic()
         mailer = services.get_mailer()

@@ -19,6 +19,9 @@ STRICT_TLDS = {"de", "at"}  # opt-in countries for B2B cold email
 STRICT_REGIONS = {"uk-sole-trader", "ca", "au"}
 OPEN_STATUSES = ("drafted", "approved")
 BUSINESS_HOURS = (9, 17)
+PAUSE_KEY = "gmail_connector.halted"   # one pause for every send path; Resume on the Outreach page clears it
+BOUNCE_WINDOW, BOUNCE_LIMIT = 10, 2   # this many bounces among the last sends pauses sending
+UNCONFIRMED = "unconfirmed address: only on OpenStreetMap, not on the shop's own site"
 DAY_CAP_KEY = "outreach.day_cap"
 
 
@@ -33,8 +36,9 @@ def _random_gap() -> int:
 class Mailer:
     def __init__(self, store: Store, sender: Callable[[str, str, str], dict], *, postal_address: str,
                  hard_cap: int = 25, gap_seconds: Callable[[], int] = _random_gap, privacy_url: str = "",
-                 sender_name: str = ""):
+                 sender_name: str = "", domain_ok: Callable[[str], bool] | None = None):
         self.store, self.sender, self.privacy_url, self.sender_name = store, sender, privacy_url, sender_name
+        self.domain_ok = domain_ok   # does this mail domain exist? None = don't check (tests)
         self.postal_address, self.hard_cap, self.gap_seconds = postal_address.strip(), hard_cap, gap_seconds
 
     # --- drafting and approval -------------------------------------------
@@ -45,8 +49,11 @@ class Mailer:
         if self.store.list_outreach(*OPEN_STATUSES, email=email):
             raise MailerError(f"{email} already has an open draft")
         tld = email.rpartition(".")[2].lower()
-        warnings = "review: strict-consent region, get consent or skip" if (
-            tld in STRICT_TLDS or region in STRICT_REGIONS) else ""
+        notes = ["review: strict-consent region, get consent or skip"] if (
+            tld in STRICT_TLDS or region in STRICT_REGIONS) else []
+        if source_note.startswith("OpenStreetMap") and not parent_id:
+            notes.append(UNCONFIRMED)   # two of the first five such addresses bounced (2026-12-21)
+        warnings = "; ".join(notes)
         return self.store.add_outreach(
             email, subject, body, company=company, lead_url=lead_url, source_note=source_note,
             region=region, warnings=warnings, parent_id=parent_id, followup_n=followup_n,
@@ -148,6 +155,8 @@ class Mailer:
         connector and reports back through `record_send`, so both paths share these checks.
         """
         now = now or datetime.now(timezone.utc)
+        if self.store.get_value(PAUSE_KEY, ""):
+            return None
         if now.weekday() >= 5 or not BUSINESS_HOURS[0] <= now.hour < BUSINESS_HOURS[1]:
             return None
         if self.sent_today(now) >= self.daily_cap(now):
@@ -158,6 +167,10 @@ class Mailer:
         for row in self.store.list_outreach("approved"):
             if self.store.is_suppressed(row["email"]):
                 self.store.update_outreach(row["id"], status="rejected", last_error="suppressed after approval")
+                continue
+            domain = row["email"].rpartition("@")[2]
+            if self.domain_ok and not self.domain_ok(domain):
+                self.store.update_outreach(row["id"], status="drafted", last_error=f"{domain} has no mail server; fix the address")
                 continue
             if not self.postal_address:
                 raise MailerError("Set a postal address (SETTINGS) before sending: CAN-SPAM requires one")
@@ -205,6 +218,8 @@ class Mailer:
                     self.store.update_outreach(waiting["id"], actor="mailer", status="rejected")
             if status in ("unsubscribed", "declined", "bounced"):
                 self.store.suppress(row["email"], reason=status)
+            if status == "bounced":
+                self._pause_if_bouncing()
             who = row["company"] or row["email"]
             if status == "interested":  # a warm reply becomes a deal on the Pipeline page, and gets an answer fast
                 self.store.create_deal({"email": row["email"], "company": row["company"], "outreach_id": row["id"]})
@@ -215,6 +230,14 @@ class Mailer:
                 self.store.add_reminder(f"{who} replied to your email. Read it in Gmail and answer today.",
                                         now.isoformat(timespec="seconds"))
         return changed
+
+    def _pause_if_bouncing(self) -> None:
+        recent = sorted((r for r in self.store.list_outreach() if r["sent_at"]), key=lambda r: r["sent_at"])[-BOUNCE_WINDOW:]
+        bounced = sum(1 for r in recent if r["status"] == "bounced")
+        if bounced >= BOUNCE_LIMIT and not self.store.get_value(PAUSE_KEY, ""):
+            self.store.set_value(PAUSE_KEY, f"{bounced} of the last {len(recent)} mails bounced; check the addresses "
+                                            "still waiting, then resume")
+            self.store.audit("mailer", "outreach.pause", "outreach", "-", f"{bounced} bounces")
 
     def _draft_answer(self, row: dict) -> None:
         demo = re.search(re.escape(DEMO_LINE) + r"[^\n]*?(https?://\S+)", row["body"])

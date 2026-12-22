@@ -95,6 +95,7 @@ def fresh_services(tmp_path, monkeypatch):
     import services
 
     monkeypatch.setattr(config, "DB_PATH", str(tmp_path / "tiga-test.db"))
+    monkeypatch.setattr(services, "mail_domain_exists", lambda domain: True)   # no DNS lookups in tests
     services.reset()
     yield
     services.reset()
