@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '../test/server'
 import { mock } from '../test/mock'
-import { gmailNotAuthorized, summaryOk } from '../test/fixtures'
+import { gmailNotAuthorized, statusOk, summaryOk } from '../test/fixtures'
 import { mockMountCalls, renderApp } from '../test/render'
 
 beforeEach(() => mockMountCalls())
@@ -35,6 +35,14 @@ describe('Dashboard', () => {
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent(/not authorized/i)
     expect(within(alert).getByRole('link', { name: /settings/i })).toHaveAttribute('href', '/settings')
+  })
+
+  it('does not raise an alarm about the inbox when mail already goes through Claude', async () => {
+    mock.get('/status', { ...statusOk, gmail_configured: false, gmail_mode: 'connector' })
+    mock.post('/email/summary', gmailNotAuthorized)
+    renderApp('/')
+    expect(await screen.findByText(/outreach mail is working/i)).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('reports a server failure', async () => {

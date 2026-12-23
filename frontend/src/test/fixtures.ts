@@ -46,6 +46,7 @@ export const statusOk: StatusResponse = {
   metrics_endpoint: false,
   booking_webhook: false,
   gmail_configured: true,
+  gmail_mode: 'own',
   version: '0.2.0',
   github_repository: 'Baliga04-dev/TIGA',
   agents: ['manager', 'dev', 'tester'],

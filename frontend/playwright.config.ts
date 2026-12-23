@@ -18,6 +18,8 @@ const isolatedEnv = {
   METRICS_ENDPOINT: '',
   BOOKING_WEBHOOK: '',
   GITHUB_TOKEN: '',
+  GITHUB_REPOSITORY: 'owner/repo',
+  TIGA_GMAIL_CONNECTOR: '', // tests must never reach your real Gmail through Claude
   GITHUB_SYNC_INTERVAL_MINUTES: '0',
   GMAIL_CREDENTIALS_FILE: '/nonexistent/credentials.json',
   GMAIL_TOKEN_FILE: '/nonexistent/token.json',

@@ -264,7 +264,11 @@ export function Chat() {
             <div className="space-y-3">
               <StatusRow label="Brain" value={brain} good={!!status && status.brain !== 'builtin'} />
               <StatusRow label="Speech" value={status?.tts === 'elevenlabs' ? 'ElevenLabs' : 'Browser voice'} good={status?.tts === 'elevenlabs'} />
-              <StatusRow label="Gmail" value={status?.gmail_configured ? 'Credentials found' : 'Not set up'} good={status?.gmail_configured} />
+              <StatusRow
+                label="Gmail"
+                value={status?.gmail_mode === 'connector' ? 'Sends through Claude' : status?.gmail_configured ? 'Credentials found' : 'Not set up'}
+                good={!!status?.gmail_mode}
+              />
               <StatusRow label="Metrics" value={status?.metrics_endpoint ? 'Live' : 'Demo'} good={status?.metrics_endpoint} />
               <StatusRow label="Booking" value={status?.booking_webhook ? 'Live' : 'Demo'} good={status?.booking_webhook} />
               <div className="divider" />

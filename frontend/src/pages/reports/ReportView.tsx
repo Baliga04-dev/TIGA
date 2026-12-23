@@ -95,9 +95,9 @@ function BlockView({ block }: { block: Block }) {
         </ul>
       );
     case 'proposals':
-      return <div className="space-y-3">{block.items.map((p) => <ProposalCard key={p.title} p={p} />)}</div>;
+      return <div className="space-y-3">{block.items.map((p, i) => <ProposalCard key={i} p={p} />)}</div>;
     case 'list':
-      return <ul className="list-disc space-y-1 pl-5 text-sm marker:text-ink-3">{block.items.map((t) => <li key={t}>{t}</li>)}</ul>;
+      return <ul className="list-disc space-y-1 pl-5 text-sm marker:text-ink-3">{block.items.map((t, i) => <li key={i}>{t}</li>)}</ul>;
     default: {
       const labelled = /^([A-Z][\w ]{1,30}):\s+(.+)$/.exec(block.text);   // "Research notes: This week I ..."
       return labelled
