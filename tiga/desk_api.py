@@ -29,7 +29,7 @@ def preview_report() -> dict:
     """What today's mail would say right now. Sends nothing and does not use up the day's send."""
     store, mailer = services.get_store(), services.get_mailer()
     report = reports.build_daily_report(
-        scorecard=mailer.scorecard(), followups_due=0, issues=store.list_issues(),
+        scorecard=mailer.scorecard(), followups_due=len(mailer.followups_due()), issues=store.list_issues(),
         cycle=None, sync=None, today=datetime.date.today(),
         money=deals.money_summary(store.list_deals(), today=datetime.date.today()),
     )
@@ -109,18 +109,12 @@ def write_skill(name: str, body: SkillIn) -> dict:
 async def run_rnd_now() -> dict:
     """Research now (at most twice a day by hand). The report is saved in Tiga and mailed only if Gmail works."""
     import asyncio
-    from pathlib import Path
 
-    import config
-
-    to = config.ADMIN_REPORT_EMAIL or config.GMAIL_USER_EMAIL
-    gmail_ready = bool(to) and Path(config.GMAIL_CREDENTIALS_FILE).exists()
+    send, to = services.report_mail()
     today = datetime.date.today()
     return await asyncio.to_thread(
         lambda: rnd.run(services.get_store(), context=jobs.rnd_context(today), guide=jobs.rnd_guide(),
-                        research=rnd.default_research(),
-                        send=services.send_email if gmail_ready else (lambda *_: {"ok": False, "error": "Gmail is not configured"}),
-                        to=to if gmail_ready else "", today=today, manual=True))
+                        research=rnd.default_research(), send=send, to=to, today=today, manual=True))
 
 
 @router.get("/rnd/status")

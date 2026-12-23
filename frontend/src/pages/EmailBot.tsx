@@ -3,7 +3,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowUpRight, FileText, Loader2, Mail, Plus, RefreshCw, Search, Sparkles,
 } from 'lucide-react';
-import { useEmails, useEmailSummary } from '../hooks/useApi';
+import { useEmails, useEmailSummary, useStatus } from '../hooks/useApi';
+import { ConnectorInboxNote } from '../components/ConnectorInboxNote';
 import { PageHeader, Card, Notice, Toast } from '../components/ui';
 import { cn, formatRelativeTime, getSentimentColor, getSentimentLabel, isGmailSetupError } from '../lib/utils';
 import type { ParsedEmail, ServiceType } from '../types';
@@ -49,6 +50,8 @@ export function EmailBot() {
 
   const { summary, loading: summaryLoading, refetch: refetchSummary } = useEmailSummary(1);
   const { emails, loading: inboxLoading, error: inboxError, refetch: refetchInbox } = useEmails('', 50, 7);
+  const { status } = useStatus();
+  const throughClaude = status?.gmail_mode === 'connector' && isGmailSetupError(inboxError);
 
   const close = () => {
     setDialog(null);
@@ -93,7 +96,8 @@ export function EmailBot() {
         }
       />
 
-      {inboxError && (
+      {throughClaude && <ConnectorInboxNote />}
+      {inboxError && !throughClaude && (
         <div className="mb-6">
           <Notice
             title="Couldn't load your inbox"

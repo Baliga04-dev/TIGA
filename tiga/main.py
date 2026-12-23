@@ -46,6 +46,7 @@ async def _maintenance_once() -> dict:
 
 
 DAILY_CHECK_SECONDS = 900   # how often the loop looks at the clock
+FIRST_CHECK_SECONDS = 45   # and how soon after a start: the laptop is often awake only for a short while
 
 
 def _local_now():
@@ -58,8 +59,10 @@ def _local_now():
 async def _daily_maintenance() -> None:
     """The daily run, once per Bengaluru day from DAILY_RUN_HOUR on. A claim per date means a restart (WSL, a new
     session) never skips the day or runs it twice; a run that crashes gives the claim back and is tried again."""
+    wait = FIRST_CHECK_SECONDS
     while True:
-        await _sleep(DAILY_CHECK_SECONDS)
+        await _sleep(wait)
+        wait = DAILY_CHECK_SECONDS
         now = _local_now()
         if now.hour < config.DAILY_RUN_HOUR:
             continue
@@ -127,27 +130,41 @@ REPLY_CHECK_SECONDS = 2 * 3600   # replies are read every two hours in the day, 
 BOUNCE_CHECK_SECONDS = 240   # and this long after a send, so a dead address pauses sending quickly
 
 
+REPLY_CHECK_KEY = "outreach.replies_checked"
+
+
+def _reply_check_due(store, now) -> bool:
+    """Every two hours in the day, and soon after a send, since bounces come back within seconds. The time of the last
+    check is kept in the database: the laptop sleeps and restarts, and a check must not be forgotten with it."""
+    from datetime import datetime
+
+    sent = [r["sent_at"] for r in store.list_outreach("sent") if r["sent_at"]]
+    if not sent or not 9 <= now.hour < 23:   # sending ends at 22:30 Bengaluru time, so its last bounce is still seen
+        return False
+    checked = store.get_value(REPLY_CHECK_KEY, "")
+    if not checked:
+        return True
+    last_check, last_send = datetime.fromisoformat(checked), datetime.fromisoformat(max(sent))
+    since_send = (now - last_send).total_seconds()
+    return (last_send > last_check and since_send >= BOUNCE_CHECK_SECONDS
+            or (now - last_check).total_seconds() >= REPLY_CHECK_SECONDS)
+
+
 async def _outreach_loop() -> None:
     """Send approved mail as limits allow (weekday hours, daily cap, gaps between sends), and read replies every
-    two hours from 09:00 to 22:00 so an interested owner hears back the same day."""
-    import time
-
-    last_replies = last_send = time.monotonic()
+    two hours from 09:00 to 23:00 so an interested owner hears back the same day."""
+    wait = FIRST_CHECK_SECONDS
     while True:
-        await _sleep(OUTREACH_TICK_SECONDS)
+        await _sleep(wait)
+        wait = OUTREACH_TICK_SECONDS
         try:
-            if await asyncio.to_thread(services.get_mailer().send_next):
-                last_send = time.monotonic()
+            await asyncio.to_thread(services.get_mailer().send_next)
         except Exception:
             logger.exception("Outreach send tick failed; will retry")
-        # every two hours, and soon after a send, since bounces come back within seconds
-        bounce_check = last_send > last_replies and time.monotonic() - last_send >= BOUNCE_CHECK_SECONDS
-        if not (bounce_check or time.monotonic() - last_replies >= REPLY_CHECK_SECONDS) or not 9 <= _local_now().hour < 22:
-            continue
-        last_replies = time.monotonic()
         mailer = services.get_mailer()
-        if not mailer.store.list_outreach("sent"):
+        if not _reply_check_due(mailer.store, _local_now()):
             continue
+        mailer.store.set_value(REPLY_CHECK_KEY, _local_now().isoformat())
         try:
             await asyncio.to_thread(mailer.check_replies, services.thread_reader(), own_address=config.GMAIL_USER_EMAIL)
         except Exception:
@@ -160,7 +177,7 @@ async def lifespan(_app: FastAPI):
     if config.GITHUB_SYNC_INTERVAL_MINUTES > 0:
         # Reports are archived in the app even with no Gmail or GitHub, so the daily run always starts.
         tasks.append(asyncio.create_task(_daily_maintenance()))
-        if Path(config.GMAIL_CREDENTIALS_FILE).exists() or services.use_connector():
+        if services.gmail_mode():
             tasks.append(asyncio.create_task(_outreach_loop()))
     if config.ANALYST_TICK_MINUTES > 0:
         tasks.append(asyncio.create_task(_analyst_loop()))
@@ -311,7 +328,8 @@ async def status():
         "tts": "elevenlabs" if config.ELEVENLABS_API_KEY else "browser",
         "metrics_endpoint": bool(config.METRICS_ENDPOINT),
         "booking_webhook": bool(config.BOOKING_WEBHOOK),
-        "gmail_configured": Path(config.GMAIL_CREDENTIALS_FILE).exists(),
+        "gmail_configured": services.gmail_mode() == "own",
+        "gmail_mode": services.gmail_mode(),   # "own" login, "connector" (sends through Claude) or "" (neither)
         "version": app.version,
         "name": "Tiga",
         "github_repository": config.GITHUB_REPOSITORY,

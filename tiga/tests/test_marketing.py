@@ -488,3 +488,19 @@ def test_erasing_a_person_removes_them_everywhere_and_keeps_only_a_hash(store):
 def test_erasing_needs_an_email_or_a_phone(store):
     with pytest.raises(marketing.MarketingError):
         marketing.erase_person(store, "ravi")
+
+
+def test_cold_email_is_not_written_off_after_a_handful_of_tries(store):
+    def mails(n, status="sent"):
+        for i in range(n):
+            row = store.add_outreach(f"{status}{i}@shop.in", "s", "b")
+            store.update_outreach(row["id"], status=status, sent_at=NOON.isoformat())
+
+    mails(5), mails(2, "bounced")
+    cold = next(c for c in marketing.weekly_report(store, NOON.date())["channels"] if c["id"] == "cold_email")
+    assert (cold["attempts"], cold["retire"]) == (5, False)   # a mail that bounced was never a try
+    for i in range(50):
+        row = store.add_outreach(f"more{i}@shop.in", "s", "b")
+        store.update_outreach(row["id"], status="sent", sent_at=NOON.isoformat())
+    cold = next(c for c in marketing.weekly_report(store, NOON.date())["channels"] if c["id"] == "cold_email")
+    assert cold["retire"]

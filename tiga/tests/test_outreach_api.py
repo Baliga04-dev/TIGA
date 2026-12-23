@@ -120,3 +120,11 @@ def test_batches_are_listed_and_a_whole_niche_is_approved_from_the_page(client):
     assert client.post("/api/outreach/batches/reject", json={"niche": ""}).json()["count"] == 1
     statuses = {r["email"]: r["status"] for r in client.get("/api/outreach").json()["items"]}
     assert statuses == {"owner@acme.io": "approved", "news@lead.io": "rejected"}
+
+
+def test_a_waiting_draft_to_a_large_company_says_so(client):
+    import services
+
+    row = services.get_store().add_outreach("contact@carwale.com", "s", "b", company="Car Trade")   # from before the check
+    items = client.get("/api/outreach").json()["items"]
+    assert next(i for i in items if i["id"] == row["id"])["warnings"].startswith("looks like a chain")

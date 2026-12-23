@@ -126,6 +126,8 @@ export interface StatusResponse {
   metrics_endpoint: boolean;
   booking_webhook: boolean;
   gmail_configured: boolean;
+  /** "own" login, "connector" (mail goes through Claude) or "" (no Gmail at all) */
+  gmail_mode: 'own' | 'connector' | '';
   version: string;
 }
 

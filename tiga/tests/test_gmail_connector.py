@@ -164,3 +164,50 @@ def test_the_outreach_page_can_see_and_clear_a_halt(client, monkeypatch, tmp_pat
     assert status["enabled"] and "timed out" in status["halted"]
     assert client.post("/api/outreach/connector/resume").json()["ok"]
     assert client.get("/api/outreach/connector").json()["halted"] == ""
+
+
+def test_a_report_to_the_owner_goes_out_while_outreach_is_paused():
+    services.get_store().set_value(gc.HALT_KEY, "2 of the last 5 mails bounced")
+    fields = sent_fields(body="Reworded a little")   # the owner's own report: close enough is delivered
+    out = gc.send_to_owner(*MAIL, session=run(use(gc.SEND, fields), result('{"id": "m1"}')))
+    assert out["ok"] and gc.halted() == "2 of the last 5 mails bounced"
+
+
+def test_a_doubtful_report_does_not_pause_outreach_but_a_mail_to_someone_else_does():
+    assert not gc.send_to_owner(*MAIL, session=run(timed_out=True))["ok"] and gc.halted() == ""
+    assert not gc.send_to_owner(*MAIL, session=run(use(gc.SEND, sent_fields())))["ok"] and gc.halted() == ""
+    wrong = run(use(gc.SEND, sent_fields(cc=["shop@else.com"])), result('{"id": "m1"}'))
+    assert not gc.send_to_owner(*MAIL, session=wrong)["ok"] and "another address" in gc.halted()
+
+
+@pytest.mark.parametrize("own_login, connector, mode", [(True, True, "own"), (False, True, "connector"), (False, False, "")])
+def test_reports_are_mailed_however_tiga_reaches_gmail(tmp_path, monkeypatch, own_login, connector, mode):
+    creds = tmp_path / "credentials.json"
+    if own_login:
+        creds.write_text("{}")
+    monkeypatch.setattr(config, "GMAIL_CREDENTIALS_FILE", str(creds))
+    monkeypatch.setattr(config, "GMAIL_CONNECTOR", connector)
+    monkeypatch.setattr(config, "ADMIN_REPORT_EMAIL", "me@work.io")
+    send, to = services.report_mail()
+    assert services.gmail_mode() == mode and to == ("me@work.io" if mode else "")
+    assert send is {"own": services.send_email, "connector": gc.send_to_owner}.get(mode, send)
+    if not mode:
+        assert send("me@work.io", "s", "b") == {"ok": False, "error": "Gmail is not configured"}
+
+
+async def test_the_daily_run_mails_its_reports_through_the_connector(monkeypatch, tmp_path):
+    import crew
+    import jobs
+
+    async def cycle():
+        return {"ok": True, "tester": {"checks": []}}
+
+    sent = []
+    monkeypatch.setattr(config, "GMAIL_CREDENTIALS_FILE", str(tmp_path / "none.json"))
+    monkeypatch.setattr(config, "GMAIL_CONNECTOR", True)
+    monkeypatch.setattr(config, "ADMIN_REPORT_EMAIL", "me@work.io")
+    monkeypatch.setattr(config, "GITHUB_TOKEN", "")
+    monkeypatch.setattr(crew, "run_agent_cycle", cycle)
+    monkeypatch.setattr(gc, "send_to_owner", lambda to, subject, body: sent.append((to, subject)) or {"ok": True})
+    out = await jobs.run_configured_daily()
+    assert out["report"]["ok"] and {to for to, _ in sent} == {"me@work.io"} and len(sent) == 3   # daily, R&D, marketing

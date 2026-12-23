@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from mailer import PAUSE_KEY, UNCONFIRMED, Mailer, MailerError
+from mailer import BIG_COMPANY, PAUSE_KEY, UNCONFIRMED, Mailer, MailerError
 from store import Store
 
 T0 = datetime(2026, 10, 21, 10, 0, tzinfo=timezone.utc)  # a Wednesday
@@ -392,3 +392,55 @@ def test_one_bounce_does_not_pause(mailer, store):
     mailer.send_next(now=T0)
     mailer.check_replies(lambda t: [{"from": "mailer-daemon@googlemail.com", "body": "x"}], now=T0 + timedelta(hours=1))
     assert store.get_value(PAUSE_KEY) == ""
+
+
+def test_a_bounce_is_not_counted_as_a_reply(mailer):
+    d = draft(mailer)
+    mailer.approve(d["id"])
+    mailer.send_next(now=T0)
+    mailer.check_replies(lambda t: [{"from": "mailer-daemon@googlemail.com", "body": "not found"}], now=T0)
+    card = mailer.scorecard(now=T0)
+    assert card["replies"] == 0 and card["bounced"] == 1 and card["week"] == {"replies": 0, "bounced": 1, "unsubscribed": 0}
+    assert mailer.batches()[0]["replies"] == 0
+
+
+@pytest.mark.parametrize("address", ["brindavancollege.edu.in", "%20principal@rcis.in", "a@b", "", "a b@c.in"])
+def test_something_that_is_not_an_address_is_never_drafted(mailer, address):
+    with pytest.raises(MailerError, match="not an email address"):
+        draft(mailer, email=address)
+
+
+def test_a_mail_that_keeps_failing_waits_behind_the_others(store):
+    tried = []
+
+    def sender(to, subject, body, reply_thread_id=""):
+        tried.append(to)
+        return {"ok": False, "error": "refused"} if to == "bad@a.io" else {"ok": True, "message_id": "m", "thread_id": "t"}
+
+    mailer = Mailer(store, sender, postal_address=ADDRESS, gap_seconds=lambda: 0)
+    for email in ("bad@a.io", "good@b.io"):
+        mailer.approve(draft(mailer, email=email)["id"])
+    mailer.send_next(now=T0)
+    assert mailer.send_next(now=T0)["email"] == "good@b.io"
+    mailer.send_next(now=T0)
+    assert tried == ["bad@a.io", "good@b.io", "bad@a.io"]   # and it is still tried again
+
+
+@pytest.mark.parametrize("text, status", [
+    ("Yes, please stop by our shop tomorrow", "interested"),
+    ("We're a one-stop shop near the bus stop, tell me more", "interested"),
+    ("STOP", "unsubscribed"), ("Please stop.", "unsubscribed"), ("stop at once", "unsubscribed"),
+    ("Stop sending these, call me never", "unsubscribed"),
+])
+def test_stop_opts_out_unless_it_is_an_invitation(mailer, text, status):
+    d = draft(mailer)
+    mailer.approve(d["id"])
+    mailer.send_next(now=T0)
+    mailer.check_replies(lambda t: [{"from": "owner@acme.io", "body": text}], now=T0)
+    assert mailer.get(d["id"])["status"] == status
+
+
+def test_a_large_company_gets_a_warning_and_the_owner_still_decides(mailer):
+    d = mailer.draft(email="corporate@thelalit.com", company="The Lalit Ashok", subject="s", body="b")
+    assert BIG_COMPANY in d["warnings"] and d["status"] == "drafted"
+    assert BIG_COMPANY not in mailer.draft(email="lalit@tailors.in", company="Lalit Tailors", subject="s", body="b")["warnings"]

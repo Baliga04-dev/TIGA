@@ -53,6 +53,14 @@ describe('Settings', () => {
     expect(screen.getByText(/add credentials\.json first/i)).toBeInTheDocument()
   })
 
+  it('says mail already works when it goes through Claude, and that the login steps are optional', async () => {
+    mock.get('/status', { ...statusOk, gmail_configured: false, gmail_mode: 'connector' })
+    renderApp('/settings')
+    expect(await screen.findByText('Sends through Claude')).toBeInTheDocument()
+    expect(screen.getByText(/steps below\s+are optional/i)).toBeInTheDocument()
+    expect(screen.queryByText(/credentials file missing/i)).not.toBeInTheDocument()
+  })
+
   it('does not call Gmail connected just because the credentials file exists', async () => {
     renderApp('/settings')
     expect(await screen.findByText(/credentials found/i)).toBeInTheDocument()

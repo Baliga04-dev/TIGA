@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 import time
 from dataclasses import dataclass, field
-from urllib.parse import urljoin, urlparse
+from urllib.parse import unquote, urljoin, urlparse
 from urllib.robotparser import RobotFileParser
 
 import httpx
@@ -16,7 +16,7 @@ from bs4 import BeautifulSoup
 
 USER_AGENT = "Tiga/1.0 (personal freelance lead research)"
 SLOW_SECONDS = 4.0
-_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+_EMAIL = re.compile(r"[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _JUNK_DOMAINS = {"example.com", "sentry.io", "wixpress.com", "domain.com", "email.com", "yourdomain.com",
                  "sentry-next.wixpress.com", "godaddy.com"}
 _JUNK_SUFFIX = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp")
@@ -89,7 +89,7 @@ def _local_schema(soup: BeautifulSoup) -> bool:
 
 
 def _emails(html: str, soup: BeautifulSoup, page: str) -> list[tuple[str, str]]:
-    found = [a["href"][7:].split("?")[0] for a in soup.select('a[href^="mailto:"]')]
+    found = [unquote(a["href"][7:].split("?")[0]) for a in soup.select('a[href^="mailto:"]')]
     found += _EMAIL.findall(soup.get_text(" "))
     out, seen = [], set()
     for email in (e.strip().lower() for e in found):

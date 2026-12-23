@@ -8,6 +8,7 @@ address the owner found. Time decides the work (Bengaluru time):
 """
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import datetime, timedelta
 from typing import Awaitable, Callable
@@ -41,7 +42,7 @@ class Analyst:
         if force == "collect" or (force is None and (local.hour >= 16 or local.hour < 2)):
             result = await self._collect(local)
         elif force == "write" or (force is None and self.store.claim_job("analyst_write", local.date().isoformat())):
-            result = {"phase": "write", "drafted": self._write_morning(), "errors": []}
+            result = {"phase": "write", "drafted": await self._write_morning(), "errors": []}
         else:
             result = {"phase": "idle", "drafted": 0, "errors": []}
         self.store.set_value("analyst.last", json.dumps({**result, "at": local.isoformat(timespec="minutes")}))
@@ -51,7 +52,7 @@ class Analyst:
         """The owner found an address themselves: record it and draft right away (still needs approval)."""
         prospect = self.store.update_prospect(prospect_id, email=email.strip().lower(), email_source="added by you",
                                               status="ready")
-        return self._draft(prospect)
+        return await self._draft(prospect)
 
     # --- collecting ------------------------------------------------------------
     async def _collect(self, local: datetime) -> dict:
@@ -126,6 +127,8 @@ class Analyst:
                 self.store.update_prospect(p["id"], status="disqualified", note="site asks for no solicitation")
             elif report.reachable and not problems:
                 self.store.update_prospect(p["id"], status="disqualified", note="site already looks modern")
+            elif places.looks_like_big_company(p["name"], *(e for e, _ in report.emails)):
+                self.store.update_prospect(p["id"], status="disqualified", note="chain or large company")
             elif report.emails:
                 email, page = report.emails[0]
                 self.store.update_prospect(p["id"], status="ready", email=email, email_source=page,
@@ -137,24 +140,34 @@ class Analyst:
         return len(batch)
 
     # --- writing ---------------------------------------------------------------
-    def _write_morning(self) -> int:
+    async def _write_morning(self) -> int:
         drafted = 0
         for prospect in self.store.list_prospects("ready", limit=self.drafts_per_morning * 10):
             if drafted >= self.drafts_per_morning:
                 break
             if prospect["category"] not in self.categories:
                 continue   # a business type the owner set aside for now: it stays ready, unwritten
-            if self._draft(prospect):
+            if places.looks_like_big_company(prospect["name"], prospect["email"]):
+                self.store.update_prospect(prospect["id"], status="disqualified", note="chain or large company")
+                continue
+            if self.store.list_outreach(email=prospect["email"]):   # branches often share one address
+                self.store.update_prospect(prospect["id"], status="skipped", note="this address already has a mail on the Outreach page")
+                continue
+            if await self._draft(prospect):
                 drafted += 1
         return drafted
 
-    def _draft(self, p: dict) -> dict | None:
+    async def _draft(self, p: dict) -> dict | None:
+        """The writer can take a minute (it asks Claude), so it runs on a thread and the app stays usable meanwhile."""
         try:
-            text = self.write_draft({"company": p["name"], "problems": p["problems"], "signals": p["signals"],
-                                     "category": p["category"], "title": p["title"]})
+            text = await asyncio.to_thread(self.write_draft, {
+                "company": p["name"], "problems": p["problems"], "signals": p["signals"],
+                "category": p["category"], "title": p["title"]})
         except NoReason as exc:
             self.store.update_prospect(p["id"], status="skipped", note=str(exc))
             return None
+        if self.store.get_prospect(p["id"])["status"] != "ready":
+            return None   # someone drafted, erased or set it aside while the text was being written
         source = p["email_source"] if p["email_source"] == "added by you" else f"{p['email_source']} ({p['name']})"
         try:
             draft = self.mailer.draft(email=p["email"], subject=text["subject"], body=text["body"], company=p["name"],

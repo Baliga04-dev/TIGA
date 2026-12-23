@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom';
 import { Bot, Loader2, Mail, RefreshCw, Sparkles } from 'lucide-react';
-import { useEmailSummary } from '../hooks/useApi';
+import { useEmailSummary, useStatus } from '../hooks/useApi';
 import { PageHeader, Card, Notice } from '../components/ui';
+import { ConnectorInboxNote } from '../components/ConnectorInboxNote';
 import { DeskSummary } from '../components/DeskSummary';
 import { RemindersNotes, TodayPanel } from '../components/TodayPanel';
 import { Routines } from '../components/Routines';
@@ -12,6 +13,8 @@ const senderName = (from: string) => from.replace(/<.*>/, '').trim() || from;
 
 export function Dashboard() {
   const { summary, loading, error, refetch } = useEmailSummary(7);
+  const { status } = useStatus();
+  const throughClaude = status?.gmail_mode === 'connector' && isGmailSetupError(error);
   const count = (n: number | undefined) => (summary ? n ?? 0 : '–');
 
   const figures = [
@@ -48,7 +51,8 @@ export function Dashboard() {
 
       <h2 className="mb-1 text-lg font-semibold">Inbox, last 7 days</h2>
       <p className="mb-4 text-sm text-ink-2">From your Gmail, once it's connected.</p>
-      {error && (
+      {throughClaude && <ConnectorInboxNote />}
+      {error && !throughClaude && (
         <div className="mb-8">
           <Notice
             title="Couldn't load your email numbers"

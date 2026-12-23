@@ -9,7 +9,10 @@ Tiga is a local-first assistant and email-outreach dashboard: a FastAPI backend 
 ```bash
 ./start_dev.sh --install        # first time: tiga/.venv via uv (Python 3.12), then npm ci
 ./start_dev.sh                  # API :8000 + web :3000
+./start_if_off.sh               # the same, only if nothing holds :8000; logs to ~/.local/state/tiga/tiga.log
 ```
+
+`autostart.ps1` (Windows, `-DryRun`, `-Remove`) registers the "Tiga" scheduled task: `start_if_off.sh` at sign-in and every five minutes. The owner decides whether it is installed.
 
 Backend (from `tiga/`):
 
@@ -71,12 +74,13 @@ Playwright needs Chromium's system libraries; see README.md ("Browser tests").
 **Mail and leads**
 - `drafter.py` writes first mails (finding first, one-line intro, a one-word ask, at most one link: the demo, else the portfolio in the signature; flags an address that is only on OpenStreetMap (`mailer.UNCONFIRMED`); raises `NoReason` when a site prospect has nothing visible, and the Analyst skips it) and the one threaded follow-up (`last_note`).
 - `leads.py` finds and scores leads from Google News / Hacker News / GDELT.
-- `mailer.py` is the only thing that sends cold mail: drafts need `approve`, then `send_next` enforces suppression, the postal-address footer, weekday hours, a ramping daily cap (the owner can set one date's cap with `Mailer.set_day_cap`) and gaps; it skips an address whose domain has no mail server and stops while `mailer.PAUSE_KEY` is set (the Outreach page's Resume clears it). `check_replies` classifies replies, cancels waiting follow-ups on any reply, pauses sending after 2 bounces among the last 10 sends and, for interested ones, drafts an answer and adds a reminder due now. `due_followups` drafts (never sends) one follow-up per contact. `Mailer.batches()`/`approve_batch` group drafts by the prospect's category (`store.outreach_niches`).
+- `mailer.py` is the only thing that sends cold mail: drafts need `approve`, then `send_next` enforces suppression, the postal-address footer, weekday hours, a ramping daily cap (the owner can set one date's cap with `Mailer.set_day_cap`) and gaps; it skips an address whose domain has no mail server and stops while `mailer.PAUSE_KEY` is set (the Outreach page's Resume clears it). `check_replies` classifies replies, cancels waiting follow-ups on any reply, pauses sending after 2 bounces among the last 10 sends (a bounce is never counted as a reply: `_answered`) and, for interested ones, drafts an answer and adds a reminder due now. `followups_due` is the one answer to who is due a follow-up (the briefing and the follow-up radar use it too); `due_followups` drafts (never sends) one per contact. An approved mail that failed waits behind the others. `draft` refuses anything that isn't an address and warns about chains and large companies (`places.looks_like_big_company`, which the Analyst also uses to pass them over). `Mailer.batches()`/`approve_batch` group drafts by the prospect's category (`store.outreach_niches`).
 - `places.py` (OpenStreetMap, Bengaluru), `sitecheck.py` (published emails + site problems, honours robots.txt; local-search problems `no_area_in_title`, `no_phone_on_site`, `no_local_schema`) and `analyst.py` (one `tick(now)`: 16:00-02:00 collect, after 02:00 draft once; business types in `TIGA_ANALYST_SKIP` are neither collected nor written) feed the Prospects page via `analyst_api.py`.
 
 **Daily run and reports**
-- `reports.py` builds the daily mail (outreach scorecard first).
-- `jobs.py` runs each daily step in isolation. `_daily_maintenance` in `main.py` checks every 15 minutes and runs the whole daily run once per Bengaluru day from `TIGA_DAILY_RUN_HOUR`, claimed per date so restarts never skip or repeat it.
+- `reports.py` builds the daily mail (outreach scorecard first). Every report goes to the owner through `services.report_mail()`, whichever way Tiga reaches Gmail (`services.gmail_mode()`).
+- The daily run also tidies the board: `store.settle_issue` closes a tester failure that passes again, and `rnd.settle_numbers` closes or rewords the number items (items someone approved are left alone).
+- `jobs.py` runs each daily step in isolation. `_daily_maintenance` in `main.py` checks 45 seconds after a start and then every 15 minutes, and runs the whole daily run once per Bengaluru day from `TIGA_DAILY_RUN_HOUR`, claimed per date so restarts never skip or repeat it.
 - `codesync.py` pushes a dated `tiga/daily-DATE` branch (never main) after a secret scan.
 
 **Bots**
@@ -128,9 +132,10 @@ Playwright needs Chromium's system libraries; see README.md ("Browser tests").
 ## Gotchas
 
 - The owner does not review or merge by hand: Claude lands a finished feature branch with `tiga/.venv/bin/python tiga/ship.py` (tests, push, PR, merge commit, deletes the branch, syncs local main). Never commit to main directly, and never let the Dev bot use it.
-- Never add a path that sends mail without going through `Mailer.approve` -> `send_next` (or its two halves, `next_due` -> `record_send`, which `relay.py` uses to send through Claude's Gmail connector by hand; see `.claude/skills/tiga-mail`).
+- Never add a path that sends mail without going through `Mailer.approve` -> `send_next` (or its two halves, `next_due` -> `record_send`, which `relay.py` uses to send through Claude's Gmail connector by hand; see `.claude/skills/tiga-mail`). The one exception is Tiga's own reports, which go only to the owner (`services.report_mail`, `gmail_connector.send_to_owner`: still sent while outreach is paused, and a doubtful one pauses outreach only if it reached someone else).
 - With `TIGA_GMAIL_CONNECTOR=on` and no `credentials.json`, `services.send_email` and `services.thread_reader()` go through `gmail_connector.py`: each send or batch of thread reads is one `claude_cli.connector` session allowed exactly one Gmail tool (`--permission-mode dontAsk`, built-ins denied by name; `--tools` would hide connector tools, so it is not used). Tiga trusts the tool's own input/result in the stream-json, never the model's text; anything it can't account for halts sending (`gmail_connector.HALT_KEY`) until the owner resumes on the Outreach page. Follow-ups go into the first mail's thread (`next_due` returns `reply_thread_id`). Tests: the autouse guard also refuses `claude_cli.connector`; fake sessions return event lists.
 
+- The laptop sleeps and restarts, so loop state that matters lives in the store (`outreach.replies_checked`, job claims), not in a variable. Anything slow inside `async` code (Claude, Gmail, DNS) goes through `asyncio.to_thread`, or the whole app freezes.
 - `config.py` calls `load_dotenv()` at import. `tests/conftest.py` sets safe env vars before importing anything; keep new test modules importing through it. Override later with `monkeypatch.setattr(config, ...)`.
 - Relative file settings (`GMAIL_CREDENTIALS_FILE`, `GMAIL_TOKEN_FILE`) resolve next to `config.py`, not the cwd.
 - `tiga/.env`, `credentials.json` and `token.json` are git-ignored, but `.env.example` is tracked and must keep secret values empty.

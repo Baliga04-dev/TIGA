@@ -6,7 +6,7 @@ failure only drops the weather card.
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Awaitable, Callable
 
 import httpx
@@ -42,8 +42,7 @@ async def build(store: Store, mailer: Mailer, now: datetime,
     reminders = store.list_reminders("pending", due_before=end_of_day.isoformat())
     interested = [d for d in store.list_deals("interested")]
     needs_contact = store.prospect_counts().get("needs_contact", 0)
-    quiet = [r for r in store.list_outreach("sent") if r["sent_at"] and
-             datetime.fromisoformat(r["sent_at"]) <= now - timedelta(days=5) and r["followup_n"] < 2]
+    quiet = mailer.followups_due(now=now)
 
     cards = []
     items: list[dict] = []  # each to-do with the page that resolves it
@@ -54,7 +53,7 @@ async def build(store: Store, mailer: Mailer, now: datetime,
         items.append({"text": f"{len(interested)} interested client{'s' if len(interested) != 1 else ''} to call: "
                       + ", ".join(d["company"] or d["email"] for d in interested[:3]), "link": "/pipeline"})
     if quiet:
-        items.append({"text": f"{len(quiet)} prospect{'s' if len(quiet) != 1 else ''} quiet for 5+ days: follow-ups due",
+        items.append({"text": f"{len(quiet)} prospect{'s' if len(quiet) != 1 else ''} quiet for 4+ days: follow-ups due",
                       "link": "/outreach"})
     if money["advance_due"] or money["balance_due"]:
         items.append({"text": f"Rs {money['advance_due'] + money['balance_due']:,} to collect", "link": "/pipeline"})

@@ -14,6 +14,7 @@ export function Settings() {
   const [envTemplate, setEnvTemplate] = useState('');
   const [envError, setEnvError] = useState<string | null>(null);
   const credentialsFound = status?.gmail_configured ?? false;
+  const throughClaude = status?.gmail_mode === 'connector';
 
   useEffect(() => {
     let cancelled = false;
@@ -32,8 +33,9 @@ export function Settings() {
     <>
       <PageHeader title="Settings" description="Connect Gmail and see which integrations are active" />
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 items-start lg:grid-cols-2 gap-6">
         <RateCard />
+        <div className="min-w-0 space-y-6">
         <PhoneCard />
         <BridgeCard />
         <Card title="Gmail">
@@ -47,11 +49,17 @@ export function Settings() {
                 </div>
               </div>
               {status && (
-                <span className={cn('badge', credentialsFound ? 'badge-amber' : 'badge-red')}>
-                  {credentialsFound ? 'Credentials found' : 'Credentials file missing'}
+                <span className={cn('badge', throughClaude ? 'badge-green' : credentialsFound ? 'badge-amber' : 'badge-red')}>
+                  {throughClaude ? 'Sends through Claude' : credentialsFound ? 'Credentials found' : 'Credentials file missing'}
                 </span>
               )}
             </div>
+            {throughClaude && (
+              <p className="text-sm text-ink-2">
+                Outreach mail, its replies and your reports already go through Claude's Gmail connection. The steps below
+                are optional: they only add your whole inbox to the Dashboard and Email Bot pages.
+              </p>
+            )}
 
             <ol className="space-y-2 text-sm text-ink-2 list-decimal list-inside">
               <li>
@@ -105,6 +113,7 @@ export function Settings() {
             )}
           </div>
         </Card>
+        </div>
       </div>
 
       <div className="mt-6">

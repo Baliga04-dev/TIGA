@@ -92,3 +92,28 @@ def test_data_survives_reopen(tmp_path):
     s2 = Store(str(path))
     assert s2.is_suppressed("a@b.co")
     s2.close()
+
+
+def test_audit_log_shows_the_latest_entries_when_there_are_more_than_fit(store):
+    for n in range(5):
+        store.audit("user", "note", "x", str(n))
+    assert [e["entity_id"] for e in store.audit_log(limit=2)] == ["3", "4"]
+
+
+def test_a_recurring_issue_takes_the_latest_words_until_it_is_approved(store):
+    first = store.open_issue("improvement", "Approval backlog: 15 drafts waiting", dedupe_key="k", source="rnd", body="old")
+    again = store.open_issue("improvement", "Approval backlog: 45 drafts waiting", dedupe_key="k", source="rnd", body="new")
+    assert again["title"] == "Approval backlog: 45 drafts waiting" and again["body"] == "new"
+    for status in ("triaged", "approved"):
+        store.transition_issue(first["id"], status, actor="user")
+    assert "45" in store.open_issue("improvement", "Approval backlog: 60 drafts waiting", dedupe_key="k", source="rnd")["title"]
+
+
+def test_an_issue_whose_cause_went_away_closes_unless_someone_took_it_on(store):
+    a = store.open_issue("bug", "A", dedupe_key="a", source="tester")
+    b = store.open_issue("bug", "B", dedupe_key="b", source="tester")
+    for status in ("triaged", "approved"):
+        store.transition_issue(b["id"], status, actor="user")
+    assert store.settle_issue("a", actor="tester", why="passing again") and store.get_issue(a["id"])["status"] == "done"
+    assert not store.settle_issue("b", actor="tester", why="passing again") and store.get_issue(b["id"])["status"] == "approved"
+    assert not store.settle_issue("never", actor="tester", why="x")

@@ -217,7 +217,8 @@ class Store:
                    body: str = "", severity: str = "normal") -> dict:
         """File an issue, or count another occurrence of the one with this key.
 
-        A user's rejection stands; a finished issue that recurs is reopened.
+        A user's rejection stands; a finished issue that recurs is reopened. The words follow the latest occurrence
+        ("45 drafts waiting", not the count from the first time) until someone approves them.
         """
         with self._lock, self._db:
             row = self._db.execute("SELECT * FROM issues WHERE dedupe_key = ?", (dedupe_key,)).fetchone()
@@ -235,6 +236,8 @@ class Store:
                 "UPDATE issues SET occurrences = occurrences + 1, status = ?, updated_at = ? WHERE id = ?",
                 (status, now, row["id"]),
             )
+            if status in ("open", "triaged"):
+                self._db.execute("UPDATE issues SET title = ?, body = ? WHERE id = ?", (title, body or row["body"], row["id"]))
             if status != row["status"]:
                 self._write_audit(source, "issue.reopen", "issue", str(row["id"]), "regression")
             return self.get_issue(row["id"])
@@ -249,6 +252,23 @@ class Store:
             self._db.execute("UPDATE issues SET status = ?, updated_at = ? WHERE id = ?", (status, _now(), issue_id))
             self._write_audit(actor, "issue.transition", "issue", str(issue_id), f"{row['status']} -> {status}")
         return self.get_issue(issue_id)
+
+    def settle_issue(self, dedupe_key: str, *, actor: str, why: str) -> bool:
+        """The problem behind a board item has gone away by itself: close it, unless someone is already working on it."""
+        with self._lock, self._db:
+            row = self._db.execute("SELECT id FROM issues WHERE dedupe_key = ? AND status IN ('open', 'triaged')",
+                                   (dedupe_key,)).fetchone()
+            if row is None:
+                return False
+            self._db.execute("UPDATE issues SET status = 'done', updated_at = ? WHERE id = ?", (_now(), row["id"]))
+            self._write_audit(actor, "issue.settle", "issue", str(row["id"]), why)
+            return True
+
+    def reword_issue(self, dedupe_key: str, title: str, body: str) -> None:
+        """Bring an undecided board item up to date without counting it as seen again."""
+        with self._lock, self._db:
+            self._db.execute("UPDATE issues SET title = ?, body = ? WHERE dedupe_key = ? AND status IN ('open', 'triaged')",
+                             (title, body, dedupe_key))
 
     def set_issue_dev(self, issue_id: int, *, pr_url: str | None = None, dev_note: str | None = None) -> None:
         """What the Dev bot last did with an issue: its pull request, or why it handed the issue back."""
@@ -923,8 +943,9 @@ class Store:
             self._write_audit(actor, action, entity, entity_id, detail)
 
     def audit_log(self, limit: int = 200) -> list[dict]:
+        """The latest entries, oldest of them first."""
         with self._lock:
-            rows = self._db.execute("SELECT * FROM audit_log ORDER BY id LIMIT ?", (limit,))
+            rows = self._db.execute("SELECT * FROM (SELECT * FROM audit_log ORDER BY id DESC LIMIT ?) ORDER BY id", (limit,))
             return [dict(r) for r in rows]
 
     def _write_audit(self, actor, action, entity, entity_id, detail="") -> None:

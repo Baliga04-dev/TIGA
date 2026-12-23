@@ -26,6 +26,7 @@ MANUAL_PER_DAY = 2
 KINDS = {"improvement", "idea"}
 LIKED = {"approved", "in_progress", "pr_open", "tested", "done"}
 OPEN = {"open", "triaged"}
+NUMBER_KEYS = {f"rnd:{k}" for k in ("idle", "reply-rate", "bounces", "unsubscribes", "backlog")}
 _URL = re.compile(r"^https?://[^\s<>\"']+$")
 _STOP = {"a", "an", "the", "to", "of", "for", "on", "in", "and", "each", "every", "with", "your", "our", "into"}
 
@@ -33,7 +34,26 @@ Research = Callable[[str, str], str]
 
 
 def analyze(card: dict, issues: list[dict]) -> list[dict]:
-    sent = card["sent_week"]
+    return _numbers(card, issues)[:MAX_PROPOSALS]
+
+
+def settle_numbers(store: Store, card: dict) -> None:
+    """Every day: close the number items whose number is fine again, and bring the rest up to date."""
+    issues = store.list_issues()
+    now = {p["key"]: p for p in _numbers(card, issues)}
+    for issue in issues:
+        key = issue["dedupe_key"]
+        if issue["status"] not in OPEN or not (key in NUMBER_KEYS or re.fullmatch(r"rnd:issue-\d+", key)):
+            continue
+        if key in now:
+            store.reword_issue(key, now[key]["title"], now[key]["body"])
+        else:
+            store.settle_issue(key, actor="rnd", why="the number is fine again")
+
+
+def _numbers(card: dict, issues: list[dict]) -> list[dict]:
+    """The rates compare this week's sends with what came back from those same sends."""
+    sent, back = card["sent_week"], card.get("week") or card
     proposals = []
 
     def add(key: str, title: str, body: str):
@@ -42,14 +62,14 @@ def analyze(card: dict, issues: list[dict]) -> list[dict]:
     if sent == 0:
         add("idle", "No mail went out this week",
             "Find leads, draft and approve emails; check the daily cap and the approval backlog.")
-    if sent >= 10 and card["replies"] / sent < 0.10:
-        add("reply-rate", f"Reply rate is {card['replies'] / sent:.0%} ({card['replies']} of {sent})",
+    if sent >= 10 and back["replies"] / sent < 0.10:
+        add("reply-rate", f"Reply rate is {back['replies'] / sent:.0%} ({back['replies']} of {sent})",
             "Test shorter subjects and a more specific first line; compare which drafts get replies.")
-    if sent and card["bounced"] / sent >= 0.03:
-        add("bounces", f"Bounce rate is {card['bounced'] / sent:.0%}",
+    if sent and back["bounced"] / sent >= 0.03:
+        add("bounces", f"Bounce rate is {back['bounced'] / sent:.0%}",
             "Verify addresses on the company's own site before drafting. Pause sending above 2%.")
-    if sent and card["unsubscribed"] / sent >= 0.05:
-        add("unsubscribes", f"{card['unsubscribed']} unsubscribe replies from {sent} sends",
+    if sent and back["unsubscribed"] / sent >= 0.05:
+        add("unsubscribes", f"{back['unsubscribed']} unsubscribe replies from {sent} sends",
             "Review who is being targeted and whether the opening feels relevant; tighten lead scoring.")
     if card["awaiting_approval"] >= 10:
         add("backlog", f"Approval backlog: {card['awaiting_approval']} drafts waiting",
@@ -60,7 +80,7 @@ def analyze(card: dict, issues: list[dict]) -> list[dict]:
         if issue["status"] not in ("done", "rejected") and issue["occurrences"] >= 3:
             add(f"issue-{issue['id']}", f"Stabilise: {issue['title']} (seen {issue['occurrences']} times)",
                 "Repeating failure. Investigate the root cause rather than the symptom.")
-    return proposals[:MAX_PROPOSALS]
+    return proposals
 
 
 # ------------------------------------------------------------------------------------------- research

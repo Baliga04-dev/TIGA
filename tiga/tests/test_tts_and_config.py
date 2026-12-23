@@ -36,3 +36,20 @@ def test_relative_config_paths_resolve_next_to_the_backend_not_the_cwd():
     base = Path(config.__file__).parent
     assert config.resolve_path("credentials.json") == str(base / "credentials.json")
     assert config.resolve_path("/abs/token.json") == "/abs/token.json"
+
+
+def test_a_domain_that_only_receives_mail_is_not_called_dead(monkeypatch):
+    import importlib
+    import socket
+
+    import services
+
+    real = importlib.util.spec_from_file_location("services_fresh", services.__file__)
+    fresh = importlib.util.module_from_spec(real)
+    real.loader.exec_module(fresh)   # conftest replaces the check in the shared module
+    for code, alive in ((socket.EAI_NONAME, False), (getattr(socket, "EAI_NODATA", -5), True), (socket.EAI_AGAIN, True)):
+        def lookup(*_args, code=code):
+            raise socket.gaierror(code, "x")
+
+        monkeypatch.setattr(socket, "getaddrinfo", lookup)
+        assert fresh.mail_domain_exists("shop.in") is alive

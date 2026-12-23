@@ -73,3 +73,10 @@ async def test_a_dead_site_is_a_problem_not_a_crash(http):
 async def test_only_web_urls_are_inspected():
     report = await sitecheck.inspect("file:///etc/passwd", year=2026)
     assert not report.reachable and report.emails == []
+
+
+def test_a_mailto_link_with_a_stray_space_still_gives_a_clean_address():
+    from bs4 import BeautifulSoup
+
+    html = '<a href="mailto:%20principal@rcis.in">write</a>'
+    assert sitecheck._emails(html, BeautifulSoup(html, "lxml"), "p") == [("principal@rcis.in", "p")]

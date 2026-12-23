@@ -100,3 +100,23 @@ def test_weekly_run_files_proposals_once_and_mails_once():
     proposals = [i for i in store.list_issues() if i["source"] == "rnd"]
     assert proposals and all(i["kind"] == "improvement" for i in proposals)
     assert store.list_reports("weekly")
+
+
+def test_rates_compare_this_weeks_sends_with_their_own_answers():
+    card = {**BASE, "sent_week": 20, "replies": 9, "bounced": 5, "unsubscribed": 4,
+            "week": {"replies": 1, "bounced": 0, "unsubscribed": 0}}
+    out = " ".join(titles(card)).lower()
+    assert "reply rate is 5% (1 of 20)" in out and "bounce" not in out and "unsubscribe" not in out
+
+
+def test_number_items_close_or_catch_up_every_day_and_ideas_are_left_alone():
+    store = Store(":memory:")
+    for key, title in (("rnd:idle", "No mail went out this week"), ("rnd:backlog", "Approval backlog: 15 drafts waiting"),
+                       ("rnd:sell-a-care-plan", "Sell a care plan")):
+        store.open_issue("improvement", title, dedupe_key=key, source="rnd")
+    rnd.settle_numbers(store, {**BASE, "sent_week": 5, "awaiting_approval": 45, "replies": 2})
+    got = {i["dedupe_key"]: (i["status"], i["title"], i["occurrences"]) for i in store.list_issues()}
+    assert got["rnd:idle"][0] == "done"
+    assert got["rnd:backlog"] == ("open", "Approval backlog: 45 drafts waiting", 1)
+    assert got["rnd:sell-a-care-plan"][0] == "open"
+    store.close()

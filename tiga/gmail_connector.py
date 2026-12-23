@@ -2,6 +2,7 @@
 
 Interface, in gmail_service's shapes so Mailer.send_next and the reply check use it unchanged:
   send(to, subject, body, reply_thread_id="") -> {"ok": True, "message_id", "thread_id"} | {"ok": False, "error"}
+  send_to_owner(to, subject, body) -> the same, for Tiga's own reports to the owner
   read_threads(thread_ids) -> {thread_id: [{"from", "body"}, ...]}   oldest first
   halted() -> why sending stopped ("" while it may run), and resume()
 
@@ -12,6 +13,8 @@ once, with exactly Tiga's recipient, subject, body and thread; a thread is parse
 text inside someone's reply can't change what Tiga records. When a session may have sent something Tiga can't
 account for (a different mail, two sends, a send with no result, a timeout), sending halts until the owner checks
 Gmail's Sent folder and resumes it on the Outreach page. A failure before any send just tries again later.
+A report to the owner is different: it still goes while outreach is paused, and a doubtful one doesn't pause
+outreach, unless the session wrote to anyone but the owner.
 """
 from __future__ import annotations
 
@@ -131,6 +134,37 @@ def send(to: str, subject: str, body: str, reply_thread_id: str = "", *, session
     if not sent.get("id"):
         return _halt(f"Gmail's answer for the mail to {to} had no message id; check the Sent folder")
     return {"ok": True, "message_id": sent["id"], "thread_id": sent.get("threadId") or ""}
+
+
+def _recipients(sent: dict) -> set[str]:
+    found: set[str] = set()
+    for field in ("to", "cc", "bcc"):
+        value = sent.get(field) or []
+        found.update(str(v).strip().lower() for v in (value if isinstance(value, list) else [value]))
+    return found
+
+
+def send_to_owner(to: str, subject: str, body: str, *, session: Session | None = None) -> dict:
+    """One of Tiga's own reports. Worst case it arrives twice or slightly reworded, so only a mail to someone else
+    stops outreach."""
+    wanted = {"to": [to], "subject": subject, "body": body}
+    try:
+        run = (session or _session)(SEND_SYSTEM, json.dumps(wanted, ensure_ascii=False), SEND)
+    except RuntimeError as exc:
+        return {"ok": False, "error": str(exc)}
+    sends = [c for c in _calls(run["events"]) if c["name"] == SEND and c["error"] is not True]
+    if any(_recipients(c["input"]) != {to.strip().lower()} for c in sends):
+        return _halt("a session sending your report wrote to another address; check Gmail's Sent folder")
+    for call in sends:
+        try:
+            sent = json.loads(call["result"])
+        except json.JSONDecodeError:
+            continue
+        if isinstance(sent, dict) and sent.get("id"):
+            return {"ok": True, "message_id": sent["id"], "thread_id": sent.get("threadId") or ""}
+    if run["timed_out"]:
+        return {"ok": False, "error": "the connector timed out before Gmail confirmed the report"}
+    return {"ok": False, "error": f"the connector did not send: {run['text'][:200] or 'no reason given'}"}
 
 
 def _sender(message: dict) -> str:

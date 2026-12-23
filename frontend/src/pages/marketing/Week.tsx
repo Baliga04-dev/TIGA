@@ -175,7 +175,7 @@ function WhatWorkedCard() {
       <h4 className="mt-3 font-semibold">Next steps</h4>
       <ul className="mt-1 list-disc space-y-1 pl-5 text-ink-2">{data.next_steps.map((s) => <li key={s}>{s}</li>)}</ul>
       {data.retire.length > 0 && (
-        <p className="mt-3 text-ink-2"><span className="font-semibold text-ink">Rest for now:</span> {data.retire.join(', ')} (4 or more tries, nothing back).</p>
+        <p className="mt-3 text-ink-2"><span className="font-semibold text-ink">Rest for now:</span> {data.retire.join(', ')} (enough tries, nothing back).</p>
       )}
     </div>
   );

@@ -89,3 +89,24 @@ def test_good_morning_in_chat_gives_the_briefing(client, http):
                                                      "temperature_2m_min": [20], "precipitation_probability_max": [5]}})
     body = client.post("/api/chat", json={"text": "good morning tiga"}).json()
     assert body["actions"][0]["tool"] == "morning_briefing" and "Adithya" in body["reply"]
+
+
+async def test_briefing_and_radar_agree_with_the_mailer_on_who_is_due_a_follow_up():
+    from datetime import datetime, timedelta, timezone
+
+    import briefing
+    import services
+    import tools
+
+    store, mailer = services.get_store(), services.get_mailer()
+    now = datetime.now(timezone.utc)
+    ids = []
+    for n in (1, 2):
+        d = mailer.draft(email=f"shop{n}@x.in", company=f"Shop {n}", subject="s", body="b")
+        store.update_outreach(d["id"], status="sent", sent_at=(now - timedelta(days=4, hours=1)).isoformat())
+        ids.append(d["id"])
+    mailer.draft(email="shop1@x.in", company="Shop 1", subject="Re: s", body="b", parent_id=ids[0], followup_n=1)
+    out = await briefing.build(store, mailer, now, weather=None)
+    assert any("1 prospect quiet" in t["text"] for t in out["todo"])
+    why = {w["name"]: w["why"] for w in (await tools.who_is_waiting())["waiting"]}
+    assert "follow-up is due" in why["Shop 2"] and "follow-up" not in why["Shop 1"]

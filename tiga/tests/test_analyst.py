@@ -204,3 +204,38 @@ async def test_a_shop_with_nothing_visible_to_say_is_skipped_not_mailed(w):
     await a.tick(MORNING)
     prospect = w.store.list_prospects()[0]
     assert prospect["status"] == "skipped" and "nothing visible" in prospect["note"] and w.store.list_outreach() == []
+
+
+async def test_the_app_keeps_answering_while_drafts_are_written(w):
+    import asyncio
+    import time
+
+    w.businesses["bakery"] = [biz("1", "Shop One", email="a@one.in")]
+    a = w.analyst()
+    await a.tick(EVENING)
+    a.write_draft = lambda lead: time.sleep(0.3) or {"subject": "s", "body": "b"}
+    beats = 0
+
+    async def heartbeat():
+        nonlocal beats
+        while True:
+            beats += 1
+            await asyncio.sleep(0.02)
+
+    pulse = asyncio.create_task(heartbeat())
+    assert (await a.tick(MORNING))["drafted"] == 1
+    pulse.cancel()
+    assert beats > 5
+
+
+async def test_large_companies_and_addresses_already_mailed_are_passed_over(w):
+    w.businesses["bakery"] = [biz("1", "TGIF", email="hi@tgif.in"), biz("2", "Good Bakes", email="franchise@goodbakes.in"),
+                              biz("3", "Sri Bakery Jayanagar", email="sri@bakery.in"), biz("4", "New Bakery", email="new@bakery.in")]
+    old = w.mailer.draft(email="sri@bakery.in", company="Sri Bakery", subject="s", body="b")
+    w.mailer.reject(old["id"])   # turned down once: the same address isn't written to again
+    a = w.analyst()
+    await a.tick(EVENING)
+    assert (await a.tick(MORNING))["drafted"] == 1
+    assert [r["email"] for r in w.store.list_outreach("drafted")] == ["new@bakery.in"]
+    status = {p["name"]: p["status"] for p in w.store.list_prospects()}
+    assert status["TGIF"] == status["Good Bakes"] == "disqualified" and status["Sri Bakery Jayanagar"] == "skipped"

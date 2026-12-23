@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import asyncio
 from datetime import date
-from pathlib import Path
 from typing import Awaitable, Callable
 
 import codesync
@@ -42,11 +41,20 @@ async def run_daily(*, store: Store, mailer: Mailer, fetch_thread: Callable[[str
     try:
         cycle = await cycle_fn()
         for check in cycle.get("tester", {}).get("checks", []):
+            key = f"tester:{check['name']}"
             if not check["ok"]:
-                store.open_issue("bug", f"Tester: {check['name']} failing", dedupe_key=f"tester:{check['name']}",
+                store.open_issue("bug", f"Tester: {check['name']} failing", dedupe_key=key,
                                  source="tester", body=check["detail"], severity="high")
+            else:
+                store.settle_issue(key, actor="tester", why="passing again")
     except Exception as exc:
         errors.append(f"agent cycle failed: {exc}")
+
+    card = mailer.scorecard()
+    try:
+        rnd.settle_numbers(store, card)
+    except Exception as exc:
+        errors.append(f"board tidy-up failed: {exc}")
 
     sync = None
     if sync_fn is not None:
@@ -57,7 +65,7 @@ async def run_daily(*, store: Store, mailer: Mailer, fetch_thread: Callable[[str
             sync = {"ok": False, "error": str(exc)}
 
     report = reports.build_daily_report(
-        scorecard=mailer.scorecard(), followups_due=len(followups), issues=store.list_issues(),
+        scorecard=card, followups_due=len(followups), issues=store.list_issues(),
         cycle=cycle, sync=sync, today=today, money=deals.money_summary(store.list_deals(), today=today),
     )
     if errors:
@@ -86,14 +94,13 @@ async def run_configured_daily() -> dict:
     """run_daily wired to the real store, Gmail, tester and GitHub sync from config."""
     import datetime
 
-    to = config.ADMIN_REPORT_EMAIL or config.GMAIL_USER_EMAIL
-    gmail_ready = bool(to) and Path(config.GMAIL_CREDENTIALS_FILE).exists()
+    send, mail_to = services.report_mail()
     outcome = await run_daily(
         store=services.get_store(),
         mailer=services.get_mailer(),
         fetch_thread=services.thread_reader(),
-        send=services.send_email if gmail_ready else (lambda *_: {"ok": False, "error": "Gmail is not configured"}),
-        to=to,
+        send=send,
+        to=mail_to or config.ADMIN_REPORT_EMAIL or config.GMAIL_USER_EMAIL,
         cycle_fn=lambda: crew.run_agent_cycle(),
         sync_fn=(lambda: codesync.push_daily_branch(datetime.date.today())) if config.GITHUB_TOKEN else None,
         today=datetime.date.today(),
@@ -110,8 +117,7 @@ async def run_configured_daily() -> dict:
         today = datetime.date.today()
         outcome["rnd"] = await asyncio.to_thread(
             rnd.run_weekly, services.get_store(), services.get_mailer().scorecard(),
-            services.send_email if gmail_ready else (lambda *_: {"ok": False, "error": "Gmail is not configured"}),
-            to if gmail_ready else "", today, context=rnd_context(today), guide=rnd_guide(),
+            send, mail_to, today, context=rnd_context(today), guide=rnd_guide(),
             research=rnd.default_research(),
         )
     except Exception as exc:
@@ -120,9 +126,7 @@ async def run_configured_daily() -> dict:
         import marketing
 
         outcome["marketing"] = await asyncio.to_thread(
-            marketing.run_weekly, services.get_store(),
-            send=services.send_email if gmail_ready else (lambda *_: {"ok": False, "error": "Gmail is not configured"}),
-            to=to if gmail_ready else "", today=datetime.date.today())
+            marketing.run_weekly, services.get_store(), send=send, to=mail_to, today=datetime.date.today())
     except Exception as exc:
         outcome["errors"].append(f"Marketing report failed: {exc}")
     return outcome
