@@ -17,6 +17,14 @@ are optional and configured in `tiga/.env`.
 ./start_dev.sh             # API on :8000, web on :3000 (Ctrl+C stops both)
 ```
 
+To have Tiga start by itself, run this once in PowerShell from the TIGA folder. It adds a scheduled task for your own
+account that starts Tiga at sign-in and again within five minutes if it stops (`-Remove` takes it away). Mail only goes
+out while the laptop is awake.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\autostart.ps1
+```
+
 Needs [uv](https://docs.astral.sh/uv/) and Node 20+. Copy `tiga/.env.example` to `tiga/.env` to
 configure integrations, and follow [GMAIL_SETUP.md](GMAIL_SETUP.md) to connect Gmail.
 
