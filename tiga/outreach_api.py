@@ -11,8 +11,9 @@ from pydantic import BaseModel, ConfigDict, Field
 import config
 import drafter
 import leads
+import places
 import services
-from mailer import MailerError
+from mailer import BIG_COMPANY, MailerError
 
 router = APIRouter(prefix="/api")
 
@@ -99,7 +100,15 @@ async def auto_draft(body: AutoDraftIn) -> dict:
 @router.get("/outreach")
 def list_outreach(status: str = "") -> dict:
     statuses = [s for s in status.split(",") if s]
-    return {"ok": True, "items": services.get_store().list_outreach(*statuses)}
+    return {"ok": True, "items": [_with_size_warning(r) for r in services.get_store().list_outreach(*statuses)]}
+
+
+def _with_size_warning(row: dict) -> dict:
+    """Drafts written before a name joined the chain list still say so while they wait for you."""
+    if (row["status"] in ("drafted", "approved") and BIG_COMPANY not in row["warnings"]
+            and places.looks_like_big_company(row["company"], row["email"])):
+        return {**row, "warnings": "; ".join(w for w in (row["warnings"], BIG_COMPANY) if w)}
+    return row
 
 
 # Before the /outreach/{outreach_id} routes, which would read "batches" as an id.

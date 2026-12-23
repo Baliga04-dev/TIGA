@@ -73,3 +73,16 @@ def test_independent_shops_are_not_mistaken_for_chains(name):
 async def test_a_chain_without_brand_tags_is_still_marked(http):
     http.add("overpass", json={"elements": [element(1, name="Vodafone Store", shop="mobile_phone")]})
     assert (await places.fetch_businesses("electronics"))[0].is_chain
+
+
+@pytest.mark.parametrize("listed, kept", [("Owner@Shop.in", "owner@shop.in"), ("brindavancollege.edu.in", ""),
+                                          ("%20a@shop.in", ""), ("a@shop.in;b@shop.in", "a@shop.in")])
+def test_only_a_real_address_is_taken_from_the_map(listed, kept):
+    assert places._email({"email": listed}) == kept
+
+
+def test_large_companies_are_spotted_by_name_or_mailbox_but_family_names_are_not():
+    big = places.looks_like_big_company
+    assert big("Cyril Amarchand Mangaldas") and big("Car Trade") and big("The Lalit Ashok")
+    assert big("Some Diner", "fridays.franchise@diner.in") and big("X", "grievance_redressal_cell@x.com")
+    assert not big("Lalit Tailors", "lalit@gmail.com") and not big("Leela Bakery", "care@leela.in")

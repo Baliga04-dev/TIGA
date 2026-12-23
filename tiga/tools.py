@@ -384,11 +384,12 @@ async def who_is_waiting() -> dict:
         days = (now - datetime.fromisoformat(d["updated_at"])).days
         waiting.append({"name": d["company"] or d["email"], "email": d["email"], "days": days,
                         "why": f"{d['stage'].replace('_', ' ')}: reply or move them on", "priority": 0})
+    due = {r["id"] for r in services.get_mailer().followups_due(now=now)}
     for r in store.list_outreach("sent"):
         if r["sent_at"]:
             days = (now - datetime.fromisoformat(r["sent_at"])).days
             waiting.append({"name": r["company"] or r["email"], "email": r["email"], "days": days,
-                            "why": "no reply yet" + ("; a follow-up is due" if days >= 5 and r["followup_n"] < 2 else ""),
+                            "why": "no reply yet" + ("; a follow-up is due" if r["id"] in due else ""),
                             "priority": 1})
     waiting.sort(key=lambda w: (w["priority"], -w["days"]))
     return {"ok": True, "waiting": waiting[:15], "ms": _ms(started)}

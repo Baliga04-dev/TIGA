@@ -63,6 +63,10 @@ CHAINS = [
     "lemon tree", "ginger hotel", "holiday inn", "hyatt", "novotel", "sheraton", "zostel", "maruti", "hyundai",
     "tata motors", "mahindra", "toyota", "kia", "mytvs", "gomechanic", "bosch car service", "heads up for tails",
     "thomas cook", "makemytrip", "eurokids", "kidzee", "manipal", "fortis", "narayana", "cloudnine", "motherhood",
+    "cartrade", "car trade", "carwale", "cars24", "spinny", "nobroker", "no broker", "square yards", "anarock",
+    "the lalit", "the leela", "the oberoi", "sarovar", "ramada", "tgif", "tgi fridays", "chilis", "hard rock cafe",
+    "barbeque nation", "wow momo", "faasos", "behrouz biryani", "california burrito", "anand sweets", "bombay dyeing",
+    "cyril amarchand", "shardul amarchand", "khaitan", "trilegal", "azb", "deloitte", "kpmg", "pwc", "grant thornton",
 ]
 WHOLE_NAME_ONLY = {"trends", "max", "more", "spar", "cult", "titan"}
 
@@ -75,6 +79,14 @@ def _words(name: str) -> str:
 def looks_like_chain(name: str) -> bool:
     words = _words(name)
     return words.strip() in WHOLE_NAME_ONLY or any(f" {c} " in words for c in CHAINS)
+
+
+# A shop answers its own mail; these mailboxes belong to companies with departments.
+_CORPORATE_MAILBOX = re.compile(r"(?<![a-z])(?:corporate|franchis(?:e|ee|es|ing)|investors?|grievances?)(?![a-z])", re.I)
+
+
+def looks_like_big_company(name: str, *emails: str) -> bool:
+    return looks_like_chain(name) or any(_CORPORATE_MAILBOX.search(e.partition("@")[0].replace("_", " ")) for e in emails)
 
 
 class PlacesError(RuntimeError):
@@ -116,6 +128,12 @@ def _first(tags: dict, *names: str) -> str:
     return ""
 
 
+def _email(tags: dict) -> str:
+    """The listed address, or "" when what was typed there isn't one (some entries hold a website)."""
+    email = _first(tags, "email", "contact:email").lower()
+    return email if re.fullmatch(r"[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}", email) else ""
+
+
 async def fetch_businesses(category: str) -> list[Business]:
     if category not in CATEGORIES:
         raise ValueError(f"unknown category {category!r}")
@@ -137,7 +155,7 @@ async def fetch_businesses(category: str) -> list[Business]:
                                           tags.get("addr:suburb"), tags.get("addr:city")) if p)
         found.append(Business(
             key=f"osm:{el['type']}/{el['id']}", name=name, category=category, website=_website(tags),
-            email=_first(tags, "email", "contact:email").lower(),
+            email=_email(tags),
             phone=_first(tags, "phone", "contact:phone", "contact:mobile", "mobile"),
             address=address, is_chain=bool(tags.get("brand") or tags.get("brand:wikidata")) or looks_like_chain(name),
             lat=el.get("lat", el.get("center", {}).get("lat")), lon=el.get("lon", el.get("center", {}).get("lon")),

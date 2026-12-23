@@ -12,6 +12,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from typing import Callable
 
+import places
 from drafter import DEMO_LINE, last_note
 from store import Store
 
@@ -21,6 +22,7 @@ OPEN_STATUSES = ("drafted", "approved")
 BUSINESS_HOURS = (9, 17)
 PAUSE_KEY = "gmail_connector.halted"   # one pause for every send path; Resume on the Outreach page clears it
 BOUNCE_WINDOW, BOUNCE_LIMIT = 10, 2   # this many bounces among the last sends pauses sending
+BIG_COMPANY = "looks like a chain or a large company: not a freelancer's client"
 UNCONFIRMED = "unconfirmed address: only on OpenStreetMap, not on the shop's own site"
 DAY_CAP_KEY = "outreach.day_cap"
 
@@ -44,6 +46,8 @@ class Mailer:
     # --- drafting and approval -------------------------------------------
     def draft(self, *, email: str, subject: str, body: str, company: str = "", lead_url: str = "",
               source_note: str = "", region: str = "", parent_id: int | None = None, followup_n: int = 0) -> dict:
+        if not _ADDRESS.fullmatch(email.strip()):
+            raise MailerError(f"{email or 'an empty address'} is not an email address")
         if self.store.is_suppressed(email):
             raise MailerError(f"{email} is suppressed")
         if self.store.list_outreach(*OPEN_STATUSES, email=email):
@@ -53,6 +57,8 @@ class Mailer:
             tld in STRICT_TLDS or region in STRICT_REGIONS) else []
         if source_note.startswith("OpenStreetMap") and not parent_id:
             notes.append(UNCONFIRMED)   # two of the first five such addresses bounced (2026-12-21)
+        if places.looks_like_big_company(company, email):
+            notes.append(BIG_COMPANY)
         warnings = "; ".join(notes)
         return self.store.add_outreach(
             email, subject, body, company=company, lead_url=lead_url, source_note=source_note,
@@ -95,7 +101,7 @@ class Mailer:
                 b["draft_ids"].append(row["id"])
             if row["sent_at"]:
                 b["sent"] += 1
-            if row["replied_at"]:
+            if _answered(row):
                 b["replies"] += 1
             if row["status"] in ("interested", "declined", "unsubscribed", "bounced"):
                 b[row["status"]] += 1
@@ -164,7 +170,9 @@ class Mailer:
         last = max((_ts(r["sent_at"]) for r in self.store.list_outreach() if r["sent_at"]), default=None)
         if last and now - last < timedelta(seconds=self.gap_seconds()):
             return None
-        for row in self.store.list_outreach("approved"):
+        # A mail that failed waits behind the others, longest wait first, so one bad address can't block the queue.
+        for row in sorted(self.store.list_outreach("approved"),
+                          key=lambda r: (1, r["updated_at"]) if r["last_error"] else (0, "")):
             if self.store.is_suppressed(row["email"]):
                 self.store.update_outreach(row["id"], status="rejected", last_error="suppressed after approval")
                 continue
@@ -252,15 +260,17 @@ class Mailer:
         except MailerError:
             pass   # a draft is already open for them
 
+    def followups_due(self, *, now: datetime | None = None) -> list[dict]:
+        """The quiet prospects whose one last note is due and not written yet."""
+        now, rows = now or datetime.now(timezone.utc), self.store.list_outreach()
+        followed = {r["parent_id"] for r in rows if r["parent_id"]}
+        return [r for r in rows if r["status"] == "sent" and r["sent_at"] and r["followup_n"] < MAX_FOLLOWUPS
+                and now - _ts(r["sent_at"]) >= FOLLOWUP_AFTER and r["id"] not in followed]
+
     def due_followups(self, *, now: datetime | None = None) -> list[dict]:
         """Draft (never send) one short last note for quiet prospects, after FOLLOWUP_AFTER."""
-        now, created = now or datetime.now(timezone.utc), []
-        rows = self.store.list_outreach()
-        for row in self.store.list_outreach("sent"):
-            if row["followup_n"] >= MAX_FOLLOWUPS or now - _ts(row["sent_at"]) < FOLLOWUP_AFTER:
-                continue
-            if any(other["parent_id"] == row["id"] for other in rows):
-                continue
+        created = []
+        for row in self.followups_due(now=now):
             body = last_note(row["company"], self.sender_name)
             subject = row["subject"] if row["subject"].lower().startswith("re:") else f"Re: {row['subject']}"
             try:
@@ -282,10 +292,14 @@ class Mailer:
             pipeline[row["status"]] = pipeline.get(row["status"], 0) + 1
         week_ago = now - timedelta(days=7)
         sent = [r for r in rows if r["sent_at"]]
+        week = [r for r in sent if _ts(r["sent_at"]) > week_ago]
         return {
             "sent_today": self.sent_today(now),
-            "sent_week": sum(1 for r in sent if _ts(r["sent_at"]) > week_ago),
-            "replies": sum(1 for r in rows if r["replied_at"]),
+            "sent_week": len(week),
+            # what came back from this week's sends, so a rate never mixes old replies with new mail
+            "week": {"replies": sum(1 for r in week if _answered(r)),
+                     **{k: sum(1 for r in week if r["status"] == k) for k in ("bounced", "unsubscribed")}},
+            "replies": sum(1 for r in rows if _answered(r)),
             "interested": pipeline.get("interested", 0),
             "declined": pipeline.get("declined", 0),
             "unsubscribed": pipeline.get("unsubscribed", 0),
@@ -304,12 +318,19 @@ class Mailer:
 
 
 _AUTO = re.compile(r"out of office|automatic reply|auto-?reply|away from (my )?(email|desk)", re.I)
-_STOP = re.compile(r"\bstop\b|unsubscribe|remove me|take me off|do not (contact|email)|don't (contact|email)", re.I)
+_ADDRESS = re.compile(r"[A-Za-z0-9._+\-']+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
+# "stop" opts out, whatever the wording, unless it is plainly a visit or a place ("stop by our shop", "bus stop")
+_STOP = re.compile(r"(?<!\bone[ -])(?<!\bbus )(?<!\bmetro )(?<!\bnon[ -])\bstop\b(?!\s+(?:by|over|in at|at (?:our|the|my))\b)|unsubscribe|remove me|take me off|do not (contact|email)|don't (contact|email)", re.I)
 _NO = re.compile(r"not interested|no thanks|no thank you|not now|don't need|do not need", re.I)
 _YES = re.compile(r"interested|schedule|\bcall\b|sounds good|let's talk|tell me more|send (me )?(a |the )?(quote|proposal|details)|\byes\b", re.I)
 _QUOTE_START = re.compile(r"^(>|On .{0,80}wrote:?\s*$)", re.I)
 FOLLOWUP_AFTER = timedelta(days=4)   # day 4-5 replies best; under 48 hours roughly halves replies
 MAX_FOLLOWUPS = 1   # one follow-up per contact: more reads as pressure and invites spam reports
+
+
+def _answered(row: dict) -> bool:
+    """A person wrote back. A bounce is also dated in replied_at, but it is not a reply."""
+    return bool(row["replied_at"]) and row["status"] != "bounced"
 
 
 def _fresh_text(body: str) -> str:
