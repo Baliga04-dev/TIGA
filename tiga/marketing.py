@@ -834,7 +834,8 @@ def scorecard(store: Store, today: date) -> dict:
 # ------------------------------------------------------------------------------- weekly "what worked"
 CHANNEL_LABELS = {"warm": "People you know", "walk_in": "Walk-ins", "inbound": "Shops that messaged first",
                   "referral": "Referrals", "cold_email": "Cold email"}
-RETIRE_AFTER = 4
+RETIRE_AFTER = {"cold_email": 50}   # a few in a hundred cold mails get an answer, so a handful of tries says nothing
+RETIRE_AFTER_DEFAULT = 4   # visits and personal messages show sooner
 PURGE_AFTER_DAYS = 180
 
 
@@ -845,7 +846,7 @@ def _channels(store: Store, since: str, until: str) -> dict[str, dict]:
     consents = sum(1 for c in store.list_contacts() if c["source"] == "walk_in"
                    for v in c["consent"].values() if since <= v["at"] < until)
     referrals = sum(1 for c in store.list_contacts("referral") if since <= c["created_at"] < until)
-    sent = [o for o in store.list_outreach() if since <= (o.get("sent_at") or "") < until]
+    sent = [o for o in store.list_outreach() if since <= (o.get("sent_at") or "") < until and o["status"] != "bounced"]
     interested = [o for o in store.list_outreach() if o["status"] == "interested" and since <= (o.get("replied_at") or "") < until]
     asked = sum(1 for a in store.audit_between("ask.done", since, until) if a["detail"] == "referral")
     return {
@@ -865,7 +866,7 @@ def weekly_report(store: Store, today: date, *, purged: int = 0) -> dict:
     channels = []
     for cid, label in CHANNEL_LABELS.items():
         m, w = month[cid], week[cid]
-        retire = m["attempts"] is not None and m["attempts"] >= RETIRE_AFTER and m["results"] == 0
+        retire = m["attempts"] is not None and m["attempts"] >= RETIRE_AFTER.get(cid, RETIRE_AFTER_DEFAULT) and m["results"] == 0
         channels.append({"id": cid, "label": label, "attempts": m["attempts"], "results": m["results"],
                          "week_attempts": w["attempts"], "week_results": w["results"], "retire": retire})
     card = scorecard(store, today)
@@ -920,7 +921,7 @@ def weekly_report(store: Store, today: date, *, purged: int = 0) -> dict:
     lines.append("CHANNELS: tries and results, last 7 days / last 4 weeks")
     for c in channels:
         lines.append(f"- {c['label']}: tries {count(c['week_attempts'])} / {count(c['attempts'])}, results "
-                     f"{c['week_results']} / {c['results']}" + ("  -> retire for now: 4 or more tries, nothing back" if c["retire"] else ""))
+                     f"{c['week_results']} / {c['results']}" + (f"  -> retire for now: {c['attempts']} tries, nothing back" if c["retire"] else ""))
     lines += ["", "THIS WEEK'S ONE EXPERIMENT", experiment, "", "NEXT STEPS", *[f"- {s}" for s in steps]]
     if retired:
         lines += ["", f"Retire for now: {', '.join(retired)}. Put that time into the experiment."]
