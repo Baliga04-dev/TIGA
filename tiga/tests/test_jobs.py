@@ -90,3 +90,10 @@ async def test_sync_result_appears_in_the_report(world):
 
     out = await run(world, sync_fn=sync)
     assert "behind origin" in world[2].sent[0][2] and out["report"]["ok"]
+
+
+async def test_a_check_that_passes_again_closes_its_issue(world):
+    store = world[0]
+    store.open_issue("bug", "Tester: backend_tests failing", dedupe_key="tester:backend_tests", source="tester")
+    await run(world)
+    assert store.list_issues()[0]["status"] == "done"

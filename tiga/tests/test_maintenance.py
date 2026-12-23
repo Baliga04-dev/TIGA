@@ -85,3 +85,40 @@ def test_loop_starts_and_stops_with_the_app_when_enabled(monkeypatch):
 def test_loop_does_not_start_when_disabled(monkeypatch):
     started, _ = lifecycle(monkeypatch, interval=0, token="t")
     assert started == []
+
+
+def reply_store(sent_at, checked=""):
+    from store import Store
+
+    store = Store(":memory:")
+    row = store.add_outreach("a@b.io", "s", "b")
+    store.update_outreach(row["id"], status="sent", sent_at=sent_at)
+    store.set_value(main.REPLY_CHECK_KEY, checked)
+    return store
+
+
+def test_a_reply_check_is_not_forgotten_when_the_laptop_restarts():
+    from datetime import datetime
+
+    now = datetime.fromisoformat("2026-12-24T15:00:00+05:30")
+    monday = "2026-12-21T10:00:00+00:00"
+    assert main._reply_check_due(reply_store(monday), now)   # never checked
+    assert main._reply_check_due(reply_store(monday, "2026-12-24T12:59:00+05:30"), now)
+    assert not main._reply_check_due(reply_store(monday, "2026-12-24T13:30:00+05:30"), now)
+    just_sent = reply_store("2026-12-24T09:25:00+00:00", "2026-12-24T14:50:00+05:30")   # 14:55, five minutes ago
+    assert main._reply_check_due(just_sent, now)
+    assert not main._reply_check_due(reply_store(monday), now.replace(hour=2))
+
+
+def test_the_first_checks_come_soon_after_a_start(monkeypatch):
+    waits = []
+
+    async def fake_sleep(seconds):
+        waits.append(seconds)
+        if len(waits) == 3:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(main, "_sleep", fake_sleep)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(main._outreach_loop())
+    assert waits == [main.FIRST_CHECK_SECONDS, main.OUTREACH_TICK_SECONDS, main.OUTREACH_TICK_SECONDS]

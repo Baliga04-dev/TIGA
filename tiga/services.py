@@ -1,5 +1,6 @@
 """Process-wide singletons (store, mailer) built lazily from config, resettable for tests."""
 import threading
+from typing import Callable
 
 import httpx
 
@@ -21,9 +22,7 @@ _mailer: Mailer | None = None
 
 def use_connector() -> bool:
     """Mail goes through Claude's Gmail connector when it is switched on and Tiga has no Gmail login of its own."""
-    from pathlib import Path
-
-    return config.GMAIL_CONNECTOR and not Path(config.GMAIL_CREDENTIALS_FILE).exists()
+    return gmail_mode() == "connector"
 
 
 def send_email(to: str, subject: str, body: str, reply_thread_id: str = "") -> dict:
@@ -32,6 +31,27 @@ def send_email(to: str, subject: str, body: str, reply_thread_id: str = "") -> d
 
         return gmail_connector.send(to, subject, body, reply_thread_id=reply_thread_id)
     return gmail_service.gmail_service.send_email(to, subject, body, reply_thread_id=reply_thread_id)
+
+
+def gmail_mode() -> str:
+    """How Tiga reaches Gmail: "own" (its own login), "connector" (through Claude) or "" (it can't)."""
+    from pathlib import Path
+
+    if Path(config.GMAIL_CREDENTIALS_FILE).exists():
+        return "own"
+    return "connector" if config.GMAIL_CONNECTOR else ""
+
+
+def report_mail() -> tuple[Callable[[str, str, str], dict], str]:
+    """(send, to) for Tiga's own reports to the owner; `to` is "" when there is no way to mail them."""
+    to = config.ADMIN_REPORT_EMAIL or config.GMAIL_USER_EMAIL
+    if not to or not gmail_mode():
+        return (lambda *_: {"ok": False, "error": "Gmail is not configured"}), ""
+    if use_connector():
+        import gmail_connector
+
+        return gmail_connector.send_to_owner, to
+    return send_email, to
 
 
 def fetch_thread(thread_id: str) -> list[dict]:
@@ -66,13 +86,14 @@ def get_store() -> Store:
 
 
 def mail_domain_exists(domain: str) -> bool:
-    """True unless DNS says the domain doesn't exist; a DNS outage counts as fine so sending isn't blocked by it."""
+    """True unless DNS says the domain doesn't exist. A DNS outage counts as fine so sending isn't blocked by it, and
+    so does a domain with no website address (EAI_NODATA): plenty of those only receive mail."""
     import socket
 
     try:
         socket.getaddrinfo(domain, 25)
     except socket.gaierror as exc:
-        return exc.errno not in (socket.EAI_NONAME, getattr(socket, "EAI_NODATA", -5))
+        return exc.errno != socket.EAI_NONAME
     return True
 
 
