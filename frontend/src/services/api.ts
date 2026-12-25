@@ -165,7 +165,7 @@ export const api = {
   autoDraft: (data: { email: string; lead_title?: string; lead_url?: string; signals?: string[]; company?: string; source_note?: string }) =>
     post<{ ok: true; draft: OutreachItem }>('/outreach/auto-draft', data),
 
-  editDraft: (id: number, changes: { subject?: string; body?: string }) =>
+  editDraft: (id: number, changes: { subject?: string; body?: string; email?: string }) =>
     request<{ ok: true; draft: OutreachItem }>(`/outreach/${id}`, { method: 'PATCH', body: JSON.stringify(changes) }),
 
   approveDraft: (id: number) => post<{ ok: true; draft: OutreachItem }>(`/outreach/${id}/approve`),
@@ -189,6 +189,10 @@ export const api = {
   connectorStatus: () => request<{ ok: true; enabled: boolean; halted: string }>('/outreach/connector'),
 
   resumeConnector: () => post<{ ok: true }>('/outreach/connector/resume'),
+
+  neraStatus: () => request<{ ok: true; waiting: number }>('/nera'),
+
+  runNera: () => post<{ ok: true; read: number; waiting: number; error: string }>('/nera/run'),
 
   listReports: () => request<{ ok: true; items: ReportRow[] }>('/reports'),
 

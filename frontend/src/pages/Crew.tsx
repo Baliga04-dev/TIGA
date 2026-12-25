@@ -3,21 +3,11 @@ import { PageHeader, Card, Notice, Field, Toast } from '../components/ui';
 import { useAction } from '../hooks/useAction';
 import { api } from '../services/api';
 import { cn } from '../lib/utils';
+import { Rich } from '../components/Rich';
+import { Suggestions } from './crew/Suggestions';
 import type { AuditEntry, DevStatus, Issue, RndStatus } from '../types';
 
 /** What the user may do next from each state; everything else is done by the bots. */
-/** Text with its web links clickable (the R&D bot lists its sources as plain URLs). */
-function Rich({ text }: { text: string }) {
-  const parts = text.split(/(https?:\/\/[^\s<>"')]+)/g);
-  return (
-    <p className="mt-1 whitespace-pre-line break-words text-ink-2">
-      {parts.map((part, i) => (/^https?:\/\//.test(part)
-        ? <a key={i} className="text-pen underline" href={part} target="_blank" rel="noreferrer">{part.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60)}</a>
-        : <span key={i}>{part}</span>))}
-    </p>
-  );
-}
-
 const YOUR_MOVES: Record<string, { label: string; to: string }[]> = {
   open: [{ label: 'Triage', to: 'triaged' }, { label: 'Reject', to: 'rejected' }],
   triaged: [{ label: 'Approve for Dev', to: 'approved' }, { label: 'Reject', to: 'rejected' }],
@@ -40,11 +30,12 @@ export function Crew() {
 
   const refresh = useCallback(async () => {
     try {
-      const [i, a] = await Promise.all([api.listIssues(), api.getAudit()]);
+      // the Dev bot's state comes with the issues, so a button never changes meaning under the pointer
+      const [i, a, d] = await Promise.all([api.listIssues(), api.getAudit(), api.devStatus().catch(() => null)]);
       setIssues(i.items);
       setAudit(a.items.slice(-15).reverse());
+      setDev(d);
       setError(null);
-      api.devStatus().then(setDev).catch(() => setDev(null));
       api.rndStatus().then(setResearch).catch(() => setResearch(null));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load the issue board');
@@ -84,7 +75,7 @@ export function Crew() {
     await refresh();
     setToast(out.research_error
       ? `Filed ${out.proposals} proposals from the numbers only: ${out.research_error}.`
-      : `Research filed ${out.proposals} proposals (${out.researched} from the web). They are on the board below.`);
+      : `Research filed ${out.proposals} proposals (${out.researched} from the web). They are under Suggestions.`);
   });
 
   const build = async (issue: Issue) => {
@@ -106,25 +97,30 @@ export function Crew() {
     }
   };
 
-  const open = issues.filter((i) => !['done', 'rejected'].includes(i.status));
+  const suggestions = issues.filter((i) => i.suggestion);
+  const open = issues.filter((i) => !i.suggestion && !['done', 'rejected'].includes(i.status));
   const closed = issues.filter((i) => ['done', 'rejected'].includes(i.status));
 
   return (
     <>
       <PageHeader
         title="Crew"
-        description="Bugs and improvements the Manager, Tester and R&D bots have found. Dev only starts on what you approve."
+        description="What the bots have found, waiting for your yes or no. Dev only starts on what you approve."
       />
       {error && <div className="mb-6"><Notice title="Something went wrong">{error}</Notice></div>}
+
+      <Suggestions items={suggestions} dev={dev} onError={setError}
+        onDone={(message) => { setToast(message); refresh(); }} />
 
       <Card title="Research" className="mb-8" action={
         <button className="btn btn-secondary btn-sm" onClick={() => rnd.run()} disabled={rnd.pending || research?.manual_left === 0}>
           {rnd.pending ? 'Researching… (a minute or two)' : 'Run research now'}
         </button>}>
         <p className="max-w-prose text-sm text-ink-2">
-          The R&amp;D bot searches the web on the topics in its skill (edit them under Bot skills), checks your numbers, and files up to
-          5 proposals with their sources: <b>improvements</b> for the Dev bot to build once you approve them, <b>ideas</b> for you to act on.
-          It runs on its own once a week and learns from what you approve or reject.
+          The R&amp;D bot reads what Tiga does today, searches the web on the topics in its skill (edit them under Bot skills), checks
+          your numbers, and files up to 5 suggestions with their sources: <b>improvements</b> for the Dev bot to build once you approve
+          them, <b>ideas</b> for you to act on. It runs once a week, and again the day after you have cleared its list down to two or
+          fewer. It learns from what you approve or reject.
         </p>
         {research && (
           <p className="mt-2 text-xs text-ink-3">
@@ -170,9 +166,14 @@ export function Crew() {
                   )}
                   {issue.dev_note && issue.status !== 'pr_open' && <p className="mt-1 text-ink-2">Dev bot: {issue.dev_note}</p>}
                   <div className="mt-2 flex flex-wrap gap-2">
-                    {issue.status === 'approved' && (
+                    {issue.status === 'approved' && issue.kind !== 'idea' && (
                       <button className="btn btn-sm btn-primary" disabled={!dev?.ready || dev.busy || dev.runs_today >= dev.daily_limit} onClick={() => build(issue)}>
                         Let the Dev bot build it <span className="sr-only">#{issue.id}</span>
+                      </button>
+                    )}
+                    {issue.kind === 'idea' && issue.status === 'approved' && (
+                      <button className="btn btn-sm btn-secondary" onClick={() => move(issue, 'done')}>
+                        I have done this <span className="sr-only">#{issue.id}</span>
                       </button>
                     )}
                     {(YOUR_MOVES[issue.status] ?? []).map((m) => (

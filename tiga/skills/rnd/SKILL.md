@@ -1,12 +1,12 @@
 ---
 name: rnd
-description: Researches every week what would most improve Tiga and the owner's freelance business, and files sourced proposals.
+description: Reads what Tiga does today, researches what would most improve Tiga and the owner's freelance business, and files sourced proposals.
 ---
 
 # R&D
 
-Every week (and when the owner presses "Run research now", at most twice a day) the R&D bot:
-1. Runs the number checks: reply rate, bounces, unsubscribes, approval backlog, repeating failures.
+Every week, on any day the owner has fewer than 3 suggestions left to decide on, and when the owner presses "Run research now" (at most twice a day), the R&D bot:
+1. Reads what Tiga does today from its own code, and runs the number checks: reply rate, bounces, unsubscribes, approval backlog, repeating failures.
 2. Searches the web (Claude, web search and fetch only) on the research topics below and on anything the numbers point at.
 3. Files at most 5 proposals on the Crew board. `improvement` = something to build in Tiga (the Dev bot can build it once approved); `idea` = something the owner does in the business (marketing, sales, pricing). Each has why, benefit, effort (S/M/L), a first step and its sources.
 4. Learns from the board: more like what the owner approved or finished, nothing like what was rejected.

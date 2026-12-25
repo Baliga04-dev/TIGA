@@ -118,7 +118,7 @@ async def run_configured_daily() -> dict:
         outcome["rnd"] = await asyncio.to_thread(
             rnd.run_weekly, services.get_store(), services.get_mailer().scorecard(),
             send, mail_to, today, context=rnd_context(today), guide=rnd_guide(),
-            research=rnd.default_research(),
+            research=rnd.default_research(), system=rnd.system_map(),
         )
     except Exception as exc:
         outcome["errors"].append(f"R&D report failed: {exc}")

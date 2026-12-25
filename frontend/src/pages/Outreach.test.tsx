@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { server } from '../test/server'
 import { mock } from '../test/mock'
 import { mockMountCalls, renderApp } from '../test/render'
 
@@ -167,5 +169,35 @@ describe('Outreach', () => {
     await userEvent.click(within(alert).getByRole('button', { name: 'Resume sending' }))
     await waitFor(() => expect(calls).toHaveLength(1))
     expect(await screen.findByText('Sending resumed.')).toBeInTheDocument()
+  })
+
+  it("shows what Nera saw on the shop's website", async () => {
+    load([item({ edited_by: 'nera', edit_note: 'Nera saw: Your Contact page link opens an error.' })])
+    renderApp('/outreach')
+    expect(await screen.findByText('Nera saw: Your Contact page link opens an error.')).toBeInTheDocument()
+    expect(screen.queryByText(/still has/)).not.toBeInTheDocument()
+  })
+
+  it('says how many drafts Nera has left and reads the next ones on request', async () => {
+    load()
+    mock.get('/nera', { ok: true, waiting: 12 })
+    const calls = mock.record('/nera/run', { ok: true, read: 8, waiting: 4, error: '' })
+    renderApp('/outreach')
+    expect(await screen.findByText(/still has 12 drafts/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /read the next 8 now/i }))
+    expect(await screen.findByText('Nera read 8 drafts, 4 to go.')).toBeInTheDocument()
+    expect(calls).toHaveLength(1)
+  })
+
+  it('changes only the address when only the address was edited', async () => {
+    load()
+    const sent: unknown[] = []
+    server.use(http.patch('*/api/outreach/1', async ({ request }) => { sent.push(await request.json()); return HttpResponse.json({ ok: true, draft: item() }) }))
+    renderApp('/outreach')
+    const to = await screen.findByLabelText('Send to (Acme)')
+    await userEvent.clear(to)
+    await userEvent.type(to, 'blr@acme.io')
+    await userEvent.click(screen.getByRole('button', { name: /save changes/i }))
+    await waitFor(() => expect(sent).toEqual([{ email: 'blr@acme.io' }]))
   })
 })

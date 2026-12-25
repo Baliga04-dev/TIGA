@@ -8,8 +8,10 @@ import config
 import gmail_service
 import drafter
 import leads
+import nera
 import places
 import sitecheck
+import sitefacts
 from analyst import Analyst
 from mailer import Mailer
 from skills import Skills
@@ -145,16 +147,40 @@ def write_draft(lead: dict) -> dict:
     import ai
     import marketing
 
+    # A shop Nera can check gets the plain template: Nera then rewrites it from the shop's own website.
+    complete = None if drafter._finding(lead) else llm_complete()
     category = lead.get("category", "")
     demo = marketing.demo_for(category, marketing.demos_url()) if category in marketing.DEMOS else ""
     with ai.using("email writer"):
         return drafter.write_draft(lead, sender_name=config.SENDER_NAME or "Tiga", offer=config.OFFER,
-                                   complete=llm_complete(), demo_url=demo, portfolio_url=config.PORTFOLIO_URL,
+                                   complete=complete, demo_url=demo, portfolio_url=config.PORTFOLIO_URL,
                                    demo_kind=marketing.DEMO_KINDS.get(marketing.DEMOS.get(category, ""), ""))
+
+
+def get_nera() -> nera.Nera:
+    """The mail editor, on the owner's Claude when there is one (a plain version of the same facts otherwise)."""
+    import datetime
+
+    import ai
+
+    complete = ai.completer()
+
+    def write(system: str, user: str) -> str:
+        with ai.using("Nera, mail editor"):
+            return complete(system, user)
+
+    try:
+        guide = get_skills().read("nera")
+    except KeyError:
+        guide = ""
+    return nera.Nera(get_store(), look=sitefacts.look, complete=write if complete else None, guide=guide,
+                     year=datetime.date.today().year, sender_name=config.SENDER_NAME or "Tiga",
+                     portfolio_url=config.PORTFOLIO_URL)
 
 
 def get_analyst() -> Analyst:
     return Analyst(get_store(), get_mailer(), fetch_businesses=places.fetch_businesses, inspect=sitecheck.inspect,
                    find_leads=leads.find_leads, write_draft=write_draft,
                    categories=[c for c in places.CATEGORIES if c not in config.ANALYST_SKIP] or None,
-                   drafts_per_morning=config.ANALYST_DRAFTS_PER_MORNING, tz=config.TIMEZONE)
+                   drafts_per_morning=config.ANALYST_DRAFTS_PER_MORNING, tz=config.TIMEZONE,
+                   polish=lambda outreach_id: get_nera().edit(outreach_id))

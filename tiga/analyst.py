@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from datetime import datetime, timedelta
 from typing import Awaitable, Callable
 from zoneinfo import ZoneInfo
@@ -18,6 +19,8 @@ import places
 from drafter import NoReason
 from mailer import Mailer, MailerError
 from store import Store
+
+logger = logging.getLogger(__name__)
 
 NEWS_TOPICS = ["Bengaluru startup launch", "Bengaluru new store opening", "small business website redesign India",
                "hiring web developer Bengaluru"]
@@ -28,8 +31,9 @@ class Analyst:
     def __init__(self, store: Store, mailer: Mailer, *, fetch_businesses: Callable[[str], Awaitable[list]],
                  inspect: Callable[..., Awaitable], find_leads: Callable[..., Awaitable],
                  write_draft: Callable[[dict], dict], categories: list[str] | None = None,
-                 drafts_per_morning: int = 15, checks_per_tick: int = 8, tz: str = "Asia/Kolkata"):
-        self.store, self.mailer = store, mailer
+                 drafts_per_morning: int = 15, checks_per_tick: int = 8, tz: str = "Asia/Kolkata",
+                 polish: Callable[[int], Awaitable[str]] | None = None):
+        self.store, self.mailer, self.polish = store, mailer, polish
         self.fetch_businesses, self.inspect, self.find_leads, self.write_draft = (
             fetch_businesses, inspect, find_leads, write_draft)
         self.categories = categories or list(places.CATEGORIES)
@@ -176,4 +180,9 @@ class Analyst:
             self.store.update_prospect(p["id"], status="skipped", note=str(exc))
             return None
         self.store.update_prospect(p["id"], status="drafted", outreach_id=draft["id"])
-        return draft
+        if self.polish:   # Nera checks the shop's site and rewrites the words, before the owner sees them
+            try:
+                await self.polish(draft["id"])
+            except Exception as exc:   # the draft is safe; Nera's next round picks it up
+                logger.warning("Nera could not read draft %s yet: %s", draft["id"], exc)
+        return self.mailer.get(draft["id"])
