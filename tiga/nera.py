@@ -27,6 +27,7 @@ from store import Store
 NAME = "nera"
 MIN_WORDS, MAX_WORDS = 25, 75
 NOTHING_WRONG = "Nera found nothing wrong on their website, so this mail has no honest reason to go"
+FOR_SALE = "their web address is for sale, so this mail would reach the seller and not the shop"
 _busy = False   # one reader at a time (a plain flag: each test runs its own event loop)
 
 SYSTEM = (
@@ -164,6 +165,8 @@ class Nera:
             return [Fact("no_website", f"I couldn't find a website for {name}, so {miss}.", name)], "", ""
         seen = await self.look(prospect["website"], year=self.year, problems=prospect["problems"],
                                area=prospect["address"])
+        if seen.for_sale:
+            return [], "Nera left the words alone: the shop's web address belongs to a domain seller now.", FOR_SALE
         if seen.no_solicit:
             return [], "Nera left the words alone.", "their site asks for no sales mail"
         if seen.facts:

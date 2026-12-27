@@ -11,6 +11,7 @@ import random
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Callable
+from zoneinfo import ZoneInfo
 
 import places
 from drafter import DEMO_LINE, last_note
@@ -25,6 +26,9 @@ BOUNCE_WINDOW, BOUNCE_LIMIT = 10, 2   # this many bounces among the last sends p
 BIG_COMPANY = "looks like a chain or a large company: not a freelancer's client"
 UNCONFIRMED = "unconfirmed address: only on OpenStreetMap, not on the shop's own site"
 DAY_CAP_KEY = "outreach.day_cap"
+RAMP_STEP = 5            # the first week's limit, and what each clean week adds
+CLEAN_WEEK = 1           # a week with more bounces, or more unsubscribes, than this doesn't earn the raise
+_IST = ZoneInfo("Asia/Kolkata")
 
 
 class MailerError(RuntimeError):
@@ -95,6 +99,26 @@ class Mailer:
             raise MailerError(f"only drafts can be approved (this one is {row['status']})")
         return self.store.update_outreach(outreach_id, actor="user", status="approved")
 
+    def todays(self, size: int = 5) -> list[dict]:
+        """The few drafts to read today, best first, each with its reason (see picks.py). Approves nothing."""
+        import picks   # it reads marketing's wording, and marketing is only loaded when a page asks
+
+        return picks.best(self.store.list_outreach("drafted"), self.store.prospects_by_outreach(), size)
+
+    def approve_seen(self, seen: list[dict]) -> dict:
+        """Approve several drafts the owner has just read, each only if it still says what they read.
+
+        `seen` is `[{"id", "updated_at"}]` as the page showed them. One that changed since (Nera rewrites drafts by
+        itself) or is no longer waiting is left alone and counted, so nobody approves words they never saw.
+        """
+        approved = 0
+        for item in seen:
+            row = self.get(item["id"])
+            if row["status"] == "drafted" and row["updated_at"] == item["updated_at"]:
+                self.approve(row["id"])
+                approved += 1
+        return {"approved": approved, "changed": len(seen) - approved}
+
     def reject(self, outreach_id: int) -> dict:
         return self.store.update_outreach(outreach_id, actor="user", status="rejected")
 
@@ -144,16 +168,42 @@ class Mailer:
 
     # --- limits -------------------------------------------------------------
     def daily_cap(self, now: datetime) -> int:
-        """5 a day in week one, +5 each week since the first send, never above the hard cap.
+        """5 a day in week one, +5 for each clean week since the first send, never above the hard cap.
 
         The owner can ask for more on one date (`set_day_cap`); the hard cap still holds and the next day ramps again.
         """
+        own = self._own_cap(now)
+        return self._ramp(now)[0] if own is None else min(self.hard_cap, own)
+
+    def cap_note(self, now: datetime) -> str:
+        """Why the limit isn't going up, in words for the owner; empty when nothing holds it back."""
+        return self._ramp(now)[1] if self._own_cap(now) is None else ""
+
+    def _own_cap(self, now: datetime) -> int | None:
         day, _, count = self.store.get_value(DAY_CAP_KEY).partition(":")
-        if day == now.date().isoformat() and count.isdecimal():
-            return min(self.hard_cap, int(count))
-        first = min((_ts(r["sent_at"]) for r in self.store.list_outreach() if r["sent_at"]), default=now)
-        weeks = max(0, (now - first).days) // 7
-        return min(self.hard_cap, 5 + 5 * weeks)
+        return int(count) if day == now.date().isoformat() and count.isdecimal() else None
+
+    def _ramp(self, now: datetime) -> tuple[int, str]:
+        """(limit, why it is held). A week counts from the first send. One with 2 or more bounces, or 2 or more
+        unsubscribes, adds nothing: more mail from an address that bounces is how it ends up in spam folders."""
+        sent = [(_ts(r["sent_at"]), r["status"]) for r in self.store.list_outreach() if r["sent_at"]]
+        first = min((at for at, _ in sent), default=now)
+        week = lambda moment: max(0, (moment - first).days) // 7
+        bad: dict[int, str] = {}
+        for w in {week(at) for at, _ in sent}:
+            bounced, left = (sum(1 for at, status in sent if week(at) == w and status == s) for s in ("bounced", "unsubscribed"))
+            what = ([f"{bounced} mails bounced"] if bounced > CLEAN_WEEK else []) + (
+                [f"{left} people asked to be left alone"] if left > CLEAN_WEEK else [])
+            if what:
+                bad[w] = " and ".join(what)
+        this = week(now)
+        cap = min(self.hard_cap, RAMP_STEP * (1 + sum(1 for w in range(this) if w not in bad)))
+        held = next((w for w in (this, this - 1) if w in bad), None)
+        if held is None or cap >= self.hard_cap:
+            return cap, ""
+        on = lambda w: f"{(first + timedelta(weeks=w)).astimezone(_IST):%-d %B}"
+        return cap, (f"The limit stays at {cap} a day: {bad[held]} in the week from {on(held)}. It goes up after a week "
+                     f"with no more than one of either, on {on(held + 2)} at the earliest.")
 
     def set_day_cap(self, count: int, *, now: datetime | None = None) -> int:
         """The owner's own number for today (UTC date, like sent_today). Returns the cap that now applies."""
@@ -328,6 +378,7 @@ class Mailer:
             "followups_sent": sum(1 for r in sent if r["followup_n"]),
             "awaiting_approval": pipeline.get("drafted", 0),
             "daily_cap": self.daily_cap(now),
+            "cap_note": self.cap_note(now),
             "pipeline": pipeline,
             "by_niche": self.batches(),
         }

@@ -119,6 +119,12 @@ def test_nothing_wrong_on_the_site_leaves_the_words_and_warns_the_owner():
     assert now["subject"] == "Old subject" and nera.NOTHING_WRONG in now["warnings"] and now["edited_by"] == "nera"
 
 
+def test_a_web_address_that_is_for_sale_warns_the_owner_and_keeps_the_words():
+    did = draft()
+    asyncio.run(editor(answers(), Look(opened=True, for_sale=True)).edit(did))
+    assert nera.FOR_SALE in row(did)["warnings"] and "Old words." in row(did)["body"]
+
+
 def test_a_site_that_would_not_open_is_reported_not_guessed_at():
     did = draft()
     asyncio.run(editor(answers(), Look()).edit(did))

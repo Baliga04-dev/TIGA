@@ -85,4 +85,6 @@ def test_large_companies_are_spotted_by_name_or_mailbox_but_family_names_are_not
     big = places.looks_like_big_company
     assert big("Cyril Amarchand Mangaldas") and big("Car Trade") and big("The Lalit Ashok")
     assert big("Some Diner", "fridays.franchise@diner.in") and big("X", "grievance_redressal_cell@x.com")
+    assert big("Pizza 4P's") and big("DeBeers Forevermark") and big("Total", "hello@more.in")
+    assert not big("Himalaya Restaurant", "himalaya.blr@gmail.com") and not big("Royal Tailors", "royal@gmail.com")
     assert not big("Lalit Tailors", "lalit@gmail.com") and not big("Leela Bakery", "care@leela.in")

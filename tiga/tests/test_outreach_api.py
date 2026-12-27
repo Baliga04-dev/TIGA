@@ -26,6 +26,18 @@ def test_draft_edit_approve_listing(client):
     assert [r["id"] for r in listing["items"]] == [did]
 
 
+def test_todays_drafts_are_approved_as_they_were_read(client):
+    import services
+    first, second = (make_draft(client, email=f"owner{i}@acme.io")["draft"] for i in (1, 2))
+    assert client.get("/api/outreach/today").json() == {"ok": True, "items": []}   # nobody has checked them yet
+    client.patch(f"/api/outreach/{first['id']}", json={"body": "My own words"})
+    assert [i["id"] for i in client.get("/api/outreach/today").json()["items"]] == [first["id"]]
+    read = [{"id": d["id"], "updated_at": services.get_store().get_outreach(d["id"])["updated_at"]} for d in (first, second)]
+    read[1]["updated_at"] = "2020-01-01T00:00:00+00:00"   # it changed after the page was opened
+    assert client.post("/api/outreach/approve-seen", json={"items": read}).json() == {"ok": True, "approved": 1, "changed": 1}
+    assert client.post("/api/outreach/approve-seen", json={"items": []}).status_code == 422
+
+
 def test_editing_an_approved_draft_is_refused(client):
     did = make_draft(client)["draft"]["id"]
     client.post(f"/api/outreach/{did}/approve")

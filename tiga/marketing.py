@@ -7,6 +7,7 @@ Interface:
   record_touch(...), give_consent(...), do_not_contact(...)
   log_visit(store, prospect_id, ...) / inbound(store, ref, ...)   after a walk-in, or a message with "Ref T42"
   warm_message(contact, owner=, demos_url=) -> str
+  save_hours(store, prospect_id, ...) / hours_check(store, prospect_id)   Google's hours against the board at the door
   route(store, locality, category, radius_km, now) -> walk-in stops in walking order
   audit_sheet_html(prospect, ...) / route_sheet_html(...)     printable pages (no scripts)
   scorecard(store, today) -> four weeks of counts
@@ -17,6 +18,7 @@ the rules (shop hours in Bengaluru time, 30-day windows) are testable; `now()` i
 from __future__ import annotations
 
 import html
+import json
 import math
 import re
 from datetime import date, datetime, time, timedelta, timezone
@@ -77,7 +79,7 @@ PROBLEMS: dict[str, tuple[str, str]] = {
     "no_local_schema": ("Your website doesn't give Google your address and hours in the form it reads.",
                         "Your address, hours and phone marked up for Google, so search shows them correctly."),
     "single_page": ("Your website is a single page, so there's no page of its own for each thing you offer.",
-                    "A short page for each service or product line, so each one can turn up when people search for it."),
+                    "3 to 5 short pages, one for each main service, so each one can turn up when people search for it."),
 }
 # How a shop owner would name their kind of business, with its article ("an electronics shop").
 SHOP_NOUNS = {"restaurant": "restaurant", "cafe": "café", "bakery": "bakery", "salon": "salon", "clinic": "clinic",
@@ -190,6 +192,8 @@ def erase_person(store: Store, who: str) -> dict:
     matches = lambda row: row.get("email", "").lower() in emails or _phone_digits(row.get("phone", "")) in phones
     contacts = [c["id"] for c in store.list_contacts(limit=1_000_000) if matches(c)]
     shops = [p["id"] for p in store.list_prospects(limit=1_000_000) if matches(p)]
+    for shop in shops:
+        store.set_value(_hours_key(shop), "")
     return store.erase(keys=sorted(emails) + [f"tel:+{d}" for d in sorted(phones)], contact_ids=contacts,
                        prospect_ids=shops)
 
@@ -433,6 +437,75 @@ def followups(store: Store, now: datetime, *, owner: str | None = None, demos: s
     return {"items": items, "sent_this_week": sent_week, "weekly_cap": FOLLOWUPS_PER_WEEK}
 
 
+# ----------------------------------------------------------------------------------- Google's hours, checked by hand
+# Google charges for its listing data and doesn't allow copying it, so the owner looks and Tiga remembers what they saw.
+HOURS_FIRST = {"cafe", "restaurant", "salon"}   # people look these up to go right now, so wrong hours lose the visit
+HOURS_VERDICTS = {"right", "wrong", "missing"}
+HOURS_SCRIPT = ("Before you go in, open the shop on Google Maps and compare its hours with the board at the door. If they "
+                "differ, say that first: \"Google says you're open __, but your board says __. Did you know?\"")
+
+
+def _hours_key(prospect_id: int) -> str:
+    return f"marketing.hours.{prospect_id}"
+
+
+def hours_check(store: Store, prospect_id: int) -> dict | None:
+    return json.loads(store.get_value(_hours_key(prospect_id), "") or "null")
+
+
+def save_hours(store: Store, prospect_id: int, *, verdict: str, listed: str, actual: str, holidays_missing: bool,
+               now: datetime) -> dict:
+    """What the owner saw on Google Maps and at the door. `wrong` needs both, so the claim can always be shown."""
+    try:
+        store.get_prospect(prospect_id)
+    except KeyError as exc:
+        raise MarketingError("That shop isn't in your prospects any more.") from exc
+    listed, actual = _clean(listed, 80), _clean(actual, 80)
+    if verdict not in HOURS_VERDICTS:
+        raise MarketingError("Say whether the hours match, differ, or aren't on Google.")
+    if verdict == "wrong" and not (listed and actual):
+        raise MarketingError("Write what Google says and what the board says, so the owner can see the difference.")
+    if verdict == "wrong" and listed.lower() == actual.lower():
+        raise MarketingError("Those two are the same. Choose \"They match\", or check what the board says.")
+    keep = verdict == "wrong"
+    check = {"verdict": verdict, "listed": listed if keep else "", "actual": actual if keep else "",
+             "holidays_missing": bool(holidays_missing) and verdict != "missing", "at": _iso(now)}
+    store.set_value(_hours_key(prospect_id), json.dumps(check))
+    return check
+
+
+def hours_words(check: dict | None) -> tuple[str, str] | None:
+    """(what is wrong, what fixes it) for the audit sheet, or None when nobody has seen anything wrong."""
+    if not check:
+        return None
+    if check["verdict"] == "wrong":
+        return (f"Google says you're open {check['listed']}, but the board at your door says {check['actual']}.",
+                "The right hours on Google, with holidays set ahead, so nobody stays away thinking you're closed.")
+    if check["verdict"] == "missing":
+        return ("Your Google listing doesn't show your opening hours.",
+                "Your hours on Google, with holidays set ahead, so people know when to come.")
+    if check["holidays_missing"]:
+        return ("Google has no holiday hours for you, so on a festival it can't tell people whether you're open.",
+                "Holiday hours set ahead on your Google listing.")
+    return None
+
+
+def opener(check: dict | None) -> str:
+    """The first thing to say at the door, when the hours give one."""
+    if check and check["verdict"] == "wrong":
+        return (f"I looked you up on Google. It says you're open {check['listed']}, but your board says {check['actual']}. "
+                "Did you know?")
+    if check and check["verdict"] == "missing":
+        return "I looked you up on Google and it doesn't show your opening hours. Did you know?"
+    return ""
+
+
+def maps_url(prospect: dict, locality: str = "") -> str:
+    """The shop on Google Maps (Google's own free link format), to look at its hours by hand."""
+    where = ", ".join(w for w in (prospect.get("name"), prospect.get("address") or locality, "Bengaluru") if w)
+    return "https://www.google.com/maps/search/?api=1&query=" + quote(where, safe="")
+
+
 # ------------------------------------------------------------------------------------------ routes
 def _metres(a: tuple[float, float], b: tuple[float, float]) -> float:
     lat1, lon1, lat2, lon2 = map(math.radians, (*a, *b))
@@ -499,7 +572,9 @@ def route(store: Store, locality: str | None, category: str, radius_km: float, n
         here = (nxt["lat"], nxt["lon"])
         stops.append({"id": nxt["id"], "name": nxt["name"], "category": nxt["category"], "address": nxt["address"],
                       "website": nxt["website"], "phone": nxt["phone"], "problems": nxt["problems"],
-                      "why": why_words(nxt), "ref": f"T{nxt['id']}", "walk_m": round(step), "lat": nxt["lat"], "lon": nxt["lon"]})
+                      "why": why_words(nxt), "ref": f"T{nxt['id']}", "walk_m": round(step), "lat": nxt["lat"], "lon": nxt["lon"],
+                      "hours": (check := hours_check(store, nxt["id"])), "opener": opener(check),
+                      "hours_first": nxt["category"] in HOURS_FIRST, "maps_url": maps_url(nxt, label if start is None else "")})
     return {"locality": label, "stops": stops, "without_coordinates": without, "total_m": round(total),
             "minutes": round(total / WALK_M_PER_MIN)}
 
@@ -527,6 +602,11 @@ h1{{font-size:1.5rem}}h2{{margin:.7rem 0 .25rem}}li{{margin:.1rem 0}}.qr svg{{wi
 <p class="noprint muted small">Print with Ctrl+P (or Save as PDF).</p></main></body></html>"""
 
 
+def with_hours(store: Store, prospect_id: int) -> dict:
+    """The prospect as the audit sheet wants it: with what the owner saw of its hours."""
+    return {**store.get_prospect(prospect_id), "hours": hours_check(store, prospect_id)}
+
+
 def audit_sheet_html(prospect: dict, *, owner: str, whatsapp: str, demos_url: str, today: date, privacy_url: str = "") -> str:
     body = _audit_body(prospect, owner=owner, whatsapp=whatsapp, demos_url=demos_url, today=today, privacy_url=privacy_url)
     return _SHEET.format(title=f"{html.escape(str(prospect.get('name') or ''), quote=False)}: a look at your shop online", body=body)
@@ -550,11 +630,16 @@ def _audit_body(prospect: dict, *, owner: str, whatsapp: str, demos_url: str, to
     keys = list(prospect.get("problems") or [])
     if not prospect.get("website") and "no_website" not in keys:
         keys.insert(0, "no_website")
-    keys = [k for k in keys if k in PROBLEMS][:3]
+    keys = [k for k in keys if k in PROBLEMS]
+    if "single_page" in keys[3:]:   # the one with an offer behind it: don't let it fall off the end
+        keys = [*keys[:2], "single_page"]
     category = shop_noun(prospect.get("category", ""))
-    noticed = "".join(f"<li>{e(PROBLEMS[k][0].format(category=category))}</li>" for k in keys) or \
+    points = [(PROBLEMS[k][0].format(category=category), PROBLEMS[k][1]) for k in keys[:3]]
+    if hours := hours_words(prospect.get("hours")):
+        points = [hours, *points][:3]   # what the owner saw with their own eyes goes first
+    noticed = "".join(f"<li>{e(seen)}</li>" for seen, _ in points) or \
         "<li>Your listing could carry your hours, prices and photos, and take orders on WhatsApp.</li>"
-    fixes = "".join(f"<li>{e(PROBLEMS[k][1])}</li>" for k in keys) or \
+    fixes = "".join(f"<li>{e(fix)}</li>" for _, fix in points) or \
         "<li>A small, fast website on your own domain, with a WhatsApp button.</li>"
     ref = f"T{prospect['id']}"
     me = owner or "me"
@@ -576,7 +661,8 @@ def _audit_body(prospect: dict, *, owner: str, whatsapp: str, demos_url: str, to
             # The main category decides which searches the listing shows up in; up to nine extras widen that.
             "<p class='small'>Main category: ____________________ &nbsp; Extra categories: ____________________<br>"
             "Competitors use: ____________________________________________<br>"
-            "Latest review: ______________ &nbsp; Hours on the listing match the board at the door: Y / N</p>"
+            "Latest review: ______________ &nbsp; Newest photo: ______________<br>"
+            "Hours on the listing match the board at the door: Y / N &nbsp; Holiday hours set: Y / N</p>"
             f"<h2>How I work</h2><ul>{terms}</ul>"
             f"<p class='muted small'>If you message me, I keep your name and number only to talk about your website. "
             f"Say \"delete my number\" any time and I will delete it."
@@ -584,17 +670,28 @@ def _audit_body(prospect: dict, *, owner: str, whatsapp: str, demos_url: str, to
     return body
 
 
+def _hours_cell(stop: dict) -> str:
+    check = stop.get("hours")
+    if not check:
+        first = "<b>Check the hours first.</b><br>" if stop.get("hours_first") else ""
+        return first + "Google: ____________<br>Board: _____________"
+    seen = {"right": "Hours on Google are right.", "missing": "No hours on Google."}
+    return html.escape(seen.get(check["verdict"], f"Google: {check['listed']}. Board: {check['actual']}."), quote=False)
+
+
 def route_sheet_html(locality: str, stops: list[dict], *, today: date) -> str:
     e = lambda v: html.escape(str(v or ""), quote=False)
     rows = "".join(
         f"<tr><td class='n'>{i}</td><td><b>{e(s['name'])}</b><br><span class='muted small'>{e(s['category'])}. "
-        f"{e(s['address'])}</span><br><span class='small'>{e(' '.join(s['why'][:2]))}</span></td>"
+        f"{e(s['address'])}</span><br><span class='small'>{e(s.get('opener') or ' '.join(s['why'][:2]))}</span></td>"
+        f"<td class='w small'>{_hours_cell(s)}</td>"
         f"<td class='w small'>Ref {e(s['ref'])}<br>{e(s['walk_m'])} m walk</td><td class='w small'>Met / not met<br>Said:<br><br>Number given? Y / N</td></tr>"
         for i, s in enumerate(stops, 1))
     total = sum(s["walk_m"] for s in stops)
     body = (f"<h1>Walk-in route: {e(locality)}</h1><p class='muted'>{today:%A %-d %B %Y}. {len(stops)} shops, about "
             f"{round(total / WALK_M_PER_MIN)} minutes of walking. Visit at a quiet hour; ask before you leave a sheet.</p>"
-            f"<table><tr><th></th><th>Shop</th><th>Ref, walk</th><th>Notes</th></tr>{rows}</table>"
+            f"<p class='box'>{e(HOURS_SCRIPT)}</p>"
+            f"<table><tr><th></th><th>Shop</th><th>Hours</th><th>Ref, walk</th><th>Notes</th></tr>{rows}</table>"
             "<p class='muted small'>Log each visit in Tiga afterwards: what they said, and whether they agreed to a "
             "WhatsApp. A \"no\" is final.</p>")
     return _SHEET.format(title=f"Walk-in route, {e(locality)}", body=body)

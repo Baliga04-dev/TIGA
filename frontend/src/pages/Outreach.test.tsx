@@ -9,7 +9,7 @@ import { mockMountCalls, renderApp } from '../test/render'
 const item = (over: Record<string, unknown> = {}) => ({
   id: 1, email: 'owner@acme.io', company: 'Acme', lead_url: '', source_note: 'contact page',
   subject: 'Quick idea', body: 'Hi there', status: 'drafted', warnings: '', last_error: '',
-  thread_id: '', followup_n: 0, sent_at: '', replied_at: '', ...over,
+  thread_id: '', followup_n: 0, sent_at: '', replied_at: '', updated_at: '2026-12-27T10:00:00+00:00', ...over,
 })
 
 const card = {
@@ -199,5 +199,55 @@ describe('Outreach', () => {
     await userEvent.type(to, 'blr@acme.io')
     await userEvent.click(screen.getByRole('button', { name: /save changes/i }))
     await waitFor(() => expect(sent).toEqual([{ email: 'blr@acme.io' }]))
+  })
+
+  describe("today's five", () => {
+    const three = [item(), item({ id: 2, email: 'b@b.in', company: 'Bee', updated_at: 'v2' }), item({ id: 3, email: 'c@c.in', company: 'Cee' })]
+    const best = { ok: true, items: [{ id: 2, why: 'Wrong opening hours on their site (café)' }, { id: 1, why: 'A broken link on their site' }] }
+
+    it('shows only the best drafts with the reason, and the rest on request', async () => {
+      load(three)
+      mock.get('/outreach/today', best)
+      const user = userEvent.setup()
+      renderApp('/outreach')
+      expect(await screen.findByRole('heading', { name: "Today's 2" })).toBeInTheDocument()
+      expect(screen.getByText('Wrong opening hours on their site (café)')).toBeInTheDocument()
+      expect(screen.queryByLabelText('Subject for c@c.in')).not.toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Show all 3' }))
+      expect(screen.getByLabelText('Subject for c@c.in')).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: "Back to today's 2" }))
+      expect(screen.queryByLabelText('Subject for c@c.in')).not.toBeInTheDocument()
+    })
+
+    it('approves exactly the versions on screen, after a second click', async () => {
+      load(three)
+      mock.get('/outreach/today', best)
+      const calls = mock.record('/outreach/approve-seen', { ok: true, approved: 1, changed: 1 })
+      const user = userEvent.setup()
+      renderApp('/outreach')
+      await user.click(await screen.findByRole('button', { name: 'Approve all 2' }))
+      expect(calls).toEqual([])
+      await user.click(screen.getByRole('button', { name: 'Yes, approve 2' }))
+      await waitFor(() => expect(calls).toEqual([{ items: [{ id: 2, updated_at: 'v2' }, { id: 1, updated_at: '2026-12-27T10:00:00+00:00' }] }]))
+      expect(await screen.findByText('Approved 1 mail. 1 changed since you read it, so read it again.')).toBeInTheDocument()
+    })
+
+    it('holds "approve all" back while an edit is unsaved', async () => {
+      load(three)
+      mock.get('/outreach/today', best)
+      const user = userEvent.setup()
+      renderApp('/outreach')
+      await user.type(await screen.findByLabelText('Subject for b@b.in'), '!')
+      expect(screen.queryByRole('button', { name: 'Approve all 2' })).not.toBeInTheDocument()
+      expect(screen.getByText(/save your changes first/i)).toBeInTheDocument()
+    })
+  })
+
+  it('says why the daily limit is on hold', async () => {
+    load()
+    mock.get('/outreach/scorecard', { ok: true, scorecard: { ...card, cap_note: 'The limit stays at 5 a day.' } })
+    renderApp('/outreach')
+    expect(await screen.findByText('The daily limit is on hold')).toBeInTheDocument()
+    expect(screen.getByText('The limit stays at 5 a day.')).toBeInTheDocument()
   })
 })

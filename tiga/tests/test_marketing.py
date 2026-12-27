@@ -220,6 +220,65 @@ def test_the_audit_sheet_names_the_kind_of_shop_properly(store):
     assert "Websites I built for Bengaluru shops" in page     # no demo of this kind yet: the index, said honestly
 
 
+# --- Google's hours against the board at the door -----------------------------------------------------
+def audit(store, pid):
+    return marketing.audit_sheet_html(marketing.with_hours(store, pid), owner="Adithya", whatsapp="917795052550",
+                                      demos_url="https://baliga04-dev.github.io/demos/", today=NOON.date())
+
+
+def hours(store, pid, verdict, listed="", actual="", holidays_missing=False):
+    return marketing.save_hours(store, pid, verdict=verdict, listed=listed, actual=actual,
+                                holidays_missing=holidays_missing, now=NOON)
+
+
+def test_wrong_hours_lead_the_audit_sheet_and_give_the_opening_line(store):
+    centre = marketing.LOCALITIES["Jayanagar"]
+    p = prospect(store, n=1, lat=centre[0] + 0.001, lon=centre[1], category="cafe", website="http://x.in",
+                 problems=["not_mobile", "slow", "no_https"])
+    hours(store, p["id"], "wrong", "9 am to 7 pm", "9 am to <b>10 pm</b>")
+    page = audit(store, p["id"])
+    noticed = page.split("What I noticed")[1].split("What would fix it")[0]
+    assert noticed.index("Google says you're open 9 am to 7 pm") < noticed.index("phones") and noticed.count("<li>") == 3
+    assert "<b>10 pm" not in page
+    stop = marketing.route(store, "Jayanagar", "all", 1.0, NOON)["stops"][0]
+    assert stop["opener"].startswith("I looked you up on Google. It says you're open 9 am to 7 pm") and stop["hours_first"]
+    assert "Did you know?" in marketing.route_sheet_html("Jayanagar", [stop], today=NOON.date())
+
+
+def test_nothing_is_said_about_hours_nobody_checked_or_that_are_right(store):
+    p = prospect(store, n=1, category="cafe")
+    assert "Google says" not in audit(store, p["id"])
+    hours(store, p["id"], "right", "9 to 9", "9 to 9")
+    assert "Google says" not in audit(store, p["id"]) and marketing.opener(marketing.hours_check(store, p["id"])) == ""
+    hours(store, p["id"], "right", holidays_missing=True)
+    assert "no holiday hours" in audit(store, p["id"])
+
+
+@pytest.mark.parametrize("verdict, listed, actual", [("wrong", "9 to 9", ""), ("wrong", "", "9 to 9"),
+                                                     ("wrong", "9 to 9", "9 TO 9"), ("maybe", "", "")])
+def test_a_claim_about_hours_needs_both_sides(store, verdict, listed, actual):
+    p = prospect(store, n=1)
+    with pytest.raises(marketing.MarketingError):
+        hours(store, p["id"], verdict, listed, actual)
+    assert marketing.hours_check(store, p["id"]) is None
+
+
+def test_the_route_sheet_asks_for_the_hours_first_at_cafes_restaurants_and_salons(store):
+    centre = marketing.LOCALITIES["Jayanagar"]
+    for n, kind in ((1, "salon"), (2, "electronics")):
+        prospect(store, n=n, lat=centre[0] + n / 1000, lon=centre[1], category=kind, name=f"Shop {n} & Co")
+    stops = marketing.route(store, "Jayanagar", "all", 1.0, NOON)["stops"]
+    page = marketing.route_sheet_html("Jayanagar", stops, today=NOON.date())
+    assert page.count("Check the hours first.") == 1 and page.count("Board: ____") == 2 and "Before you go in" in page
+    assert stops[0]["maps_url"].startswith("https://www.google.com/maps/search/?api=1&query=Shop%201%20%26%20Co%2C%20")
+
+
+def test_a_one_page_site_always_hears_about_service_pages(store):
+    p = prospect(store, n=1, category="salon", website="http://x.in",
+                 problems=["not_mobile", "slow", "no_https", "no_phone_on_site", "single_page"])
+    assert "one for each main service" in audit(store, p["id"])
+
+
 # --- follow-ups after a visit ----------------------------------------------------------------------
 def visit_with(store, n, consent, *, when=NOON, outcome="interested", name="Suresh Rao", phone=None):
     p = prospect(store, n=n, category="bakery")

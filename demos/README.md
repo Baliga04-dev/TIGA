@@ -8,7 +8,7 @@ https://baliga04-dev.github.io/demos/ (linked from the portfolio):
 | `malnad-table/` | Restaurant, Malleshwaram | Build an order on a banana leaf, pick a pickup time, book a table, see if it's open now |
 | `navilu-boutique/` | Saree shop, Jayanagar | Filter the catalogue, keep up to four sarees aside for a trial, book a blouse fitting |
 | `little-banyan/` | Preschool and daycare, HSR Layout | Find a child's class for June 2027 from the birthday, read the day, ask for a visit |
-| `mallige-salon/` | Unisex salon, Indiranagar | Add services and see the time add up, book a slot the stylist is free for |
+| `mallige-salon/` | Unisex salon, Indiranagar | Add services and see the time add up, book a slot the stylist is free for. `mallige-salon/bridal-makeup/` is the example of a page for one service, to show shops whose site is a single page |
 | `tulasi-clinic/` | Family and dental clinic, Banashankari | See who's in now, what each doctor does, request an appointment that fills an OP slip (informational only, per medical council rules) |
 | `sampige-residency/` | Hotel, Basavanagudi | Rooms free for any dates and group size (extra beds counted), request a room |
 

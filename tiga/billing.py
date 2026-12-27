@@ -42,6 +42,20 @@ DEFAULT_RATES = [
      "description": "8-10 real photos of your shop and products on your Google listing, only cleaned up (crop, "
                     "light, colour), never generated or stock, and one post a month with a Call or WhatsApp button. "
                     "An add-on to the listing tune-up."},
+    # A price of 0 means the owner hasn't set one yet: it shows as "not set" and can't go into a proposal.
+    {"id": "plan_start", "name": "Monthly plan: start fee", "price": 0, "unit": "project", "days": 7,
+     "description": "Your website built and put live on your own domain, to start one of the monthly plans."},
+    {"id": "plan_starter", "name": "Monthly plan: Starter", "price": 0, "unit": "month", "days": 0,
+     "description": "Your website with a WhatsApp button, hosting, and small changes whenever you message."},
+    {"id": "plan_business", "name": "Monthly plan: Business", "price": 0, "unit": "month", "days": 0,
+     "description": "Everything in Starter, plus the Google listing tune-up and fresh photos on it every month."},
+    {"id": "plan_growth", "name": "Monthly plan: Growth", "price": 0, "unit": "month", "days": 0,
+     "description": "Everything in Business, plus asking your customers for Google reviews and a one-page monthly report."},
+    {"id": "service_pages", "name": "Service pages (3 to 5 pages)", "price": 0, "unit": "project", "days": 5,
+     "description": "A short page for each main service, with the service and your area in the title, and a booking or "
+                    "WhatsApp button on each."},
+    {"id": "whatsapp_setup", "name": "WhatsApp Business setup", "price": 0, "unit": "project", "days": 1, "free": True,
+     "description": "Your items as a catalogue, a greeting, an away message, quick replies and a QR code for the counter."},
 ]
 CLIENT_PROVIDES = [
     "Your logo (or approval of a new one)",
@@ -66,8 +80,14 @@ _UNITS = {"project", "image", "month", "page", "hour"}
 
 
 def get_rates(store: Store) -> list[dict]:
-    saved = store.get_value(_RATES_KEY, "")
-    return json.loads(saved) if saved else [dict(r) for r in DEFAULT_RATES]
+    """The owner's saved card, plus any service added to Tiga since they last saved it."""
+    saved = json.loads(store.get_value(_RATES_KEY, "") or "[]")
+    known = {r["id"] for r in saved}
+    return saved + [dict(r) for r in DEFAULT_RATES if r["id"] not in known]
+
+
+def is_priced(rate: dict) -> bool:
+    return rate["price"] > 0 or bool(rate.get("free"))
 
 
 def set_rates(store: Store, rates: list[dict]) -> list[dict]:
@@ -75,13 +95,13 @@ def set_rates(store: Store, rates: list[dict]) -> list[dict]:
     for r in rates:
         if not str(r.get("id", "")).strip() or not str(r.get("name", "")).strip():
             raise ValueError("every rate needs an id and a name")
-        if not isinstance(r.get("price"), int) or r["price"] <= 0:
-            raise ValueError(f"price for {r.get('name')} must be a positive whole number of rupees")
+        if not isinstance(r.get("price"), int) or r["price"] < 0:
+            raise ValueError(f"price for {r.get('name')} must be a whole number of rupees (0 means not set yet)")
         if r.get("unit") not in _UNITS:
             raise ValueError(f"unit must be one of {', '.join(sorted(_UNITS))}")
         clean.append({"id": str(r["id"]).strip(), "name": str(r["name"]).strip()[:120], "price": r["price"],
                       "unit": r["unit"], "days": max(0, int(r.get("days", 0))),
-                      "description": str(r.get("description", ""))[:400]})
+                      "description": str(r.get("description", ""))[:400], **({"free": True} if r.get("free") else {})})
     store.set_value(_RATES_KEY, json.dumps(clean))
     store.audit("user", "billing.rates", "rates", str(len(clean)))
     return clean
@@ -114,6 +134,8 @@ def build_proposal(deal: dict, items: list[dict], rates: list[dict], business: d
         qty = int(item.get("qty", 1))
         if rate is None or qty < 1:
             raise ValueError(f"unknown service or quantity: {item}")
+        if not is_priced(rate):
+            raise ValueError(f"Set your price for {rate['name']} first (Settings, Your prices)")
         lines.append({"name": rate["name"], "description": rate["description"], "unit": rate["unit"], "qty": qty,
                       "price": rate["price"], "total": rate["price"] * qty, "days": rate["days"]})
     total = sum(line["total"] for line in lines)
@@ -133,7 +155,8 @@ def build_proposal(deal: dict, items: list[dict], rates: list[dict], business: d
 
 
 def proposal_text(p: dict) -> str:
-    rows = "\n".join(f"- {l['name']} x{l['qty']}: Rs {l['total']:,}" for l in p["lines"])
+    rows = "\n".join(f"- {l['name']} x{l['qty']}: Rs {l['total']:,}" if l["total"] else f"- {l['name']}: included"
+                     for l in p["lines"])
     provides = "\n".join(f"- {x}" for x in p["client_provides"])
     trust = "\n".join(f"- {x}" for x in p.get("trust", TRUST_TERMS))
     return (
@@ -166,6 +189,7 @@ def build_handover(deal: dict, business: dict, terms: dict, today: date) -> dict
                      "Login email for the registrar", f"Renews on (date), about ₹{terms['renewal_yearly']:,} a year",
                      "Hosting (where the site runs)", "How to change prices, photos or hours",
                      "Google Business Profile: owners and managers", "WhatsApp number orders and enquiries go to",
+                     "WhatsApp Business: catalogue, greeting, away message, QR code",
                      "Site editor or admin login (if any)", "Anything else handed over"]}
 
 
@@ -251,7 +275,7 @@ def render_html(kind: str, doc: dict) -> str:
     head = f"<p class='muted'>{e(biz['name'])} · {e(biz.get('email', ''))} · {e(biz.get('address', ''))}</p>"
     if kind == "proposal":
         rows = "".join(f"<tr><td><b>{e(l['name'])}</b><br><span class='muted'>{e(l['description'])}</span></td>"
-                       f"<td class='r'>{l['qty']}</td><td class='r'>₹{l['total']:,}</td></tr>" for l in doc["lines"])
+                       f"<td class='r'>{l['qty']}</td><td class='r'>{f"₹{l['total']:,}" if l['total'] else 'Included'}</td></tr>" for l in doc["lines"])
         provides = "".join(f"<li>{e(x)}</li>" for x in doc["client_provides"])
         renewal = doc.get("renewal") or {"amount": DEFAULT_TERMS["renewal_yearly"], "what": DEFAULT_TERMS["renewal_what"], "due": "a year after launch"}
         trust = "".join(f"<li>{e(x)}</li>" for x in doc.get("trust", TRUST_TERMS))

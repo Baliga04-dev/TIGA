@@ -104,6 +104,7 @@ export function TodayPanel() {
                 </div>
               ))}
             </dl>
+            {f?.cap_note && <p className="mt-2 text-sm text-on-board/80">{f.cap_note}</p>}
             {f && f.interested > 0 && (
               <p className="mt-2 text-sm text-mark">{f.interested} interested: <Link to="/pipeline" className="font-medium text-mark">open the pipeline</Link></p>
             )}

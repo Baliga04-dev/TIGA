@@ -66,6 +66,9 @@ CHAINS = [
     "cartrade", "car trade", "carwale", "cars24", "spinny", "nobroker", "no broker", "square yards", "anarock",
     "the lalit", "the leela", "the oberoi", "sarovar", "ramada", "tgif", "tgi fridays", "chilis", "hard rock cafe",
     "barbeque nation", "wow momo", "faasos", "behrouz biryani", "california burrito", "anand sweets", "bombay dyeing",
+    "big bazar", "patanjali", "himalaya wellness", "himalaya health care", "voylla", "de beers", "debeers", "forevermark",
+    "fortune select", "oberoi hotel", "oberoi hotels", "royal orchid", "health and glow", "health glow", "color bar",
+    "colorbar", "pizza 4ps", "copper chimney",
     "cyril amarchand", "shardul amarchand", "khaitan", "trilegal", "azb", "deloitte", "kpmg", "pwc", "grant thornton",
 ]
 WHOLE_NAME_ONLY = {"trends", "max", "more", "spar", "cult", "titan"}
@@ -85,8 +88,15 @@ def looks_like_chain(name: str) -> bool:
 _CORPORATE_MAILBOX = re.compile(r"(?<![a-z])(?:corporate|franchis(?:e|ee|es|ing)|investors?|grievances?)(?![a-z])", re.I)
 
 
+# The map sometimes names a chain's branch something plain ("Total"), but its address gives it away.
+_CORPORATE_DOMAINS = {"more.in", "patanjaliayurved.org", "himalayawellness.com", "fortunehotels.in", "itchotels.in",
+                      "oberoihotels.com", "tajhotels.com", "royalorchidhotels.com", "ril.com", "adityabirla.com"}
+
+
 def looks_like_big_company(name: str, *emails: str) -> bool:
-    return looks_like_chain(name) or any(_CORPORATE_MAILBOX.search(e.partition("@")[0].replace("_", " ")) for e in emails)
+    return looks_like_chain(name) or any(
+        _CORPORATE_MAILBOX.search(e.partition("@")[0].replace("_", " "))
+        or e.rpartition("@")[2].strip().lower() in _CORPORATE_DOMAINS for e in emails)
 
 
 class PlacesError(RuntimeError):

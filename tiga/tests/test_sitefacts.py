@@ -162,3 +162,8 @@ def test_robots_txt_is_followed(http):
     http.add("robots.txt", text="User-agent: *\nDisallow: /")
     seen = asyncio.run(sitefacts.look("https://shop.example/", year=YEAR))
     assert seen.refused and len(http.requests) == 1
+
+
+def test_a_web_address_for_sale_says_nothing_about_the_shop(http):
+    seen = look(http, "<html><head><title>Shop.example | Buy this domain</title></head><body><a href='/x'>My Dashboard</a></body></html>")
+    assert seen.for_sale and seen.facts == []

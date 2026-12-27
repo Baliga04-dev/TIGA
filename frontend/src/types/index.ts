@@ -217,6 +217,13 @@ export interface OutreachItem {
   parent_id?: number | null;
   sent_at: string;
   replied_at: string;
+  updated_at: string;
+}
+
+/** One of the few drafts to read today, best first, and the reason it was picked. */
+export interface TodaysPick {
+  id: number;
+  why: string;
 }
 
 export interface NewDraft {
@@ -239,6 +246,8 @@ export interface Scorecard {
   followups_sent: number;
   awaiting_approval: number;
   daily_cap: number;
+  /** Why the daily limit isn't rising; empty when nothing holds it back. */
+  cap_note?: string;
   pipeline: Record<string, number>;
 }
 
@@ -389,6 +398,8 @@ export interface Rate {
   unit: 'project' | 'image' | 'month' | 'page' | 'hour';
   days: number;
   description: string;
+  /** Costs the client nothing; proposals say "included". Otherwise a price of 0 means it isn't set yet. */
+  free?: boolean;
 }
 
 export interface DealDocument {
@@ -475,7 +486,7 @@ export interface Briefing {
   greeting?: string;
   todo?: { text: string; link: string }[];
   weather?: { summary: string; high: number; low: number; rain: number } | null;
-  figures?: { sent_today: number; daily_cap: number; replies: number; interested: number; pipeline_value: number; to_collect: number };
+  figures?: { sent_today: number; daily_cap: number; cap_note?: string; replies: number; interested: number; pipeline_value: number; to_collect: number };
 }
 
 export interface UsageRow {
@@ -578,6 +589,41 @@ export interface RouteStop {
   why: string[];
   ref: string;
   walk_m: number;
+  /** What the owner saw of the hours on Google; null until they look. */
+  hours: HoursCheck | null;
+  /** The first thing to say at the door, when the hours give one. */
+  opener: string;
+  /** People look these shops up to go right now, so check the hours before anything else. */
+  hours_first: boolean;
+  maps_url: string;
+}
+
+export type HoursVerdict = 'right' | 'wrong' | 'missing';
+
+export interface HoursCheck {
+  verdict: HoursVerdict;
+  listed: string;
+  actual: string;
+  holidays_missing: boolean;
+  at?: string;
+}
+
+/** Something the owner can offer a shop. Never carries an amount: prices live on the rate card. */
+export interface Offer {
+  id: 'founding' | 'plan' | 'service_pages' | 'whatsapp';
+  title: string;
+  who: string;
+  get: string[];
+  ask: string[];
+  /** Words to say or send; empty when the offer is over. */
+  say: string;
+  note: string;
+  rates: string[];
+  priced: boolean;
+  print: string;
+  taken?: { shop: string; at: string }[];
+  places?: number;
+  steps?: { title: string; how: string }[];
 }
 
 export interface WalkRoute {

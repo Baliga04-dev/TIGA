@@ -26,6 +26,10 @@ _CITY = ("bengaluru", "bangalore")
 _HERE = re.compile(r"bengaluru|bangalore|blore|(?:^|[._-])b(?:lr|ng)(?:$|[._-])")
 _ELSEWHERE = re.compile(r"delhi|mumbai|chennai|hyderabad|pune|kolkata|kochi|cochin|mysore|mysuru|mangalore|gurgaon|noida|"
                         r"ahmedabad|jaipur|goa(?:$|[._-])|dubai|singapore|london")
+# The shop let its web address lapse and a seller holds it now: that page, and every address on it, is someone else's.
+_FOR_SALE = re.compile(r"domain(?: name)? (?:is |may be )?for sale|buy this domain|this domain is available|"
+                       r"(?:this|the) domain (?:is|has been) (?:parked|registered)|inquire about this domain|"
+                       r"purchase this domain", re.I)
 _NO_SOLICIT = re.compile(r"no solicitation|no unsolicited|do not (?:email|contact) (?:us )?for (?:marketing|sales)", re.I)
 
 
@@ -40,6 +44,7 @@ class SiteReport:
     emails: list[tuple[str, str]] = field(default_factory=list)  # (address, page it was published on)
     no_solicit: bool = False
     robots_blocked: bool = False
+    for_sale: bool = False      # nobody's shop lives here any more: no address and no problem is taken from it
     stale_before: int = 0
     # Local search signals: the area in the title or main heading, a phone number, LocalBusiness markup.
     area_in_title: bool = False
@@ -49,6 +54,8 @@ class SiteReport:
 
     @property
     def problems(self) -> list[str]:
+        if self.for_sale:
+            return []
         if not self.reachable:
             return [] if self.robots_blocked else ["site_down"]
         out = []
@@ -65,6 +72,12 @@ class SiteReport:
         if self.single_page:
             out.append("single_page")
         return out
+
+
+def for_sale(soup: BeautifulSoup) -> bool:
+    """A parked page selling the web address. Read from the title and the start of the page, where a seller says so."""
+    title = soup.title.get_text(" ") if soup.title else ""
+    return bool(_FOR_SALE.search(f"{title} {soup.get_text(' ', strip=True)[:1500]}"))
 
 
 def _own_pages(soup: BeautifulSoup, home: str) -> set[str]:
@@ -143,6 +156,9 @@ async def inspect(url: str, *, year: int, area: str = "") -> SiteReport:
         report.reachable = True
         report.https = str(home.url).startswith("https://")
         soup = BeautifulSoup(home.text, "lxml")
+        if for_sale(soup):
+            report.for_sale = True
+            return report
         report.mobile_ready = soup.find("meta", attrs={"name": "viewport"}) is not None
         years = [int(y) for y in _YEAR.findall(home.text)]
         report.copyright_year = max(years) if years else None

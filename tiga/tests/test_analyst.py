@@ -105,13 +105,14 @@ async def test_businesses_are_sorted_into_ready_needs_contact_and_new(w):
 async def test_modern_sites_and_no_solicitation_are_dropped_and_no_email_needs_contact(w):
     w.businesses["bakery"] = [biz("osm:node/1", "Modern", website="https://m.in"),
                               biz("osm:node/2", "Shy", website="https://s.in"),
-                              biz("osm:node/3", "Quiet", website="https://q.in")]
+                              biz("osm:node/3", "Quiet", website="https://q.in"), biz("osm:node/4", "Lapsed", website="https://l.in")]
+    w.sites["https://l.in"] = report("https://l.in", for_sale=True)
     w.sites["https://m.in"] = report("https://m.in", emails=[("a@m.in", "https://m.in")])
     w.sites["https://s.in"] = report("https://s.in", https=False, no_solicit=True, emails=[("a@s.in", "x")])
     w.sites["https://q.in"] = report("https://q.in", https=False)
     await w.analyst().tick(EVENING)
     status = {p["name"]: p["status"] for p in w.store.list_prospects()}
-    assert status == {"Modern": "disqualified", "Shy": "disqualified", "Quiet": "needs_contact"}
+    assert status == {"Modern": "disqualified", "Shy": "disqualified", "Quiet": "needs_contact", "Lapsed": "needs_contact"}
 
 
 async def test_news_leads_are_pulled_once_per_night(w):
