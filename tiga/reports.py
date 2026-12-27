@@ -30,6 +30,7 @@ def build_daily_report(*, scorecard: dict, followups_due: int, issues: list[dict
         "",
         "OUTREACH",
         f"Sent today: {card['sent_today']} of {card['daily_cap']} (this week: {card['sent_week']})",
+        *([card["cap_note"]] if card.get("cap_note") else []),
         f"Replies: {card['replies']} ({card['interested']} interested, {card['declined']} declined, "
         f"{card['unsubscribed']} unsubscribed, {card['bounced']} bounced)",
         f"Follow-ups sent: {card['followups_sent']}",

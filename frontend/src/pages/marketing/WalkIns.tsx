@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Footprints, Inbox, Loader2, LocateFixed, Printer, Route } from 'lucide-react';
+import { Clock, Footprints, Inbox, Loader2, LocateFixed, Printer, Route } from 'lucide-react';
 import { Field, Modal, Notice } from '../../components/ui';
 import { api } from '../../services/api';
 import type { Channel, RouteStop, VisitOutcome, WalkRoute } from '../../types';
+import { HoursDialog } from './HoursDialog';
 import { CATEGORIES, CHANNEL_LABEL, OUTCOME_LABEL, errorText } from './shared';
 
 const RADII = [0.5, 1, 1.5, 2];
@@ -17,6 +18,7 @@ export function WalkInsPanel({ onToast }: { onToast: (m: string) => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [visiting, setVisiting] = useState<RouteStop | null>(null);
+  const [timing, setTiming] = useState<RouteStop | null>(null);
   const [start, setStart] = useState<{ lat: number; lon: number } | null>(null);
   const [locating, setLocating] = useState(false);
   const [best, setBest] = useState<{ locality: string; shops: number }[] | null>(null);
@@ -147,10 +149,17 @@ export function WalkInsPanel({ onToast }: { onToast: (m: string) => void }) {
                     <div className="min-w-0">
                       <p className="font-medium">{s.name} <span className="text-sm font-normal text-ink-2">{s.category.replace('_', ' ')}</span></p>
                       {s.address && <p className="text-sm text-ink-2">{s.address}</p>}
-                      {s.why[0] && <p className="mt-1 text-sm">{s.why[0]}</p>}
+                      {s.opener
+                        ? <p className="mt-1 text-sm"><span className="font-medium">Say first:</span> {s.opener}</p>
+                        : s.why[0] && <p className="mt-1 text-sm">{s.why[0]}</p>}
+                      {!s.hours && s.hours_first && <p className="mt-1 text-sm text-ink-2">Check its hours on Google before you go in.</p>}
+                      {s.hours?.verdict === 'right' && <p className="mt-1 text-sm text-ink-2">Its hours on Google are right{s.hours.holidays_missing && ', but holiday hours are missing'}.</p>}
                       <p className="mt-1 font-mono text-xs text-ink-2">Ref {s.ref}, {s.walk_m} m from the last stop</p>
                     </div>
                     <div className="flex flex-wrap gap-2 sm:justify-end">
+                      <button className="btn btn-secondary btn-sm" onClick={() => setTiming(s)}>
+                        <Clock className="size-4" aria-hidden="true" /> Hours <span className="sr-only">of {s.name}</span>
+                      </button>
                       <a className="btn btn-secondary btn-sm" href={`/api/marketing/print/audit/${s.id}`} target="_blank" rel="noopener noreferrer">
                         <Printer className="size-4" aria-hidden="true" /> Audit sheet <span className="sr-only">for {s.name}</span>
                       </a>
@@ -165,6 +174,10 @@ export function WalkInsPanel({ onToast }: { onToast: (m: string) => void }) {
           </>
         )}
       </div>
+      {timing && (
+        <HoursDialog stop={timing} onClose={() => setTiming(null)}
+          onSaved={(m) => { onToast(m); setTiming(null); go({ locality, start }); }} />
+      )}
       {visiting && (
         <VisitLog stop={visiting} onClose={() => setVisiting(null)}
           onSaved={(m) => { onToast(m); setVisiting(null); plan(); }} />

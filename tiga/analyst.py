@@ -129,6 +129,9 @@ class Analyst:
             problems = report.problems
             if report.no_solicit:
                 self.store.update_prospect(p["id"], status="disqualified", note="site asks for no solicitation")
+            elif report.for_sale:   # nobody to write to there, but the shop may still be open: visit it
+                self.store.update_prospect(p["id"], status="needs_contact", problems=[], score=3,
+                                           note="their web address is for sale now")
             elif report.reachable and not problems:
                 self.store.update_prospect(p["id"], status="disqualified", note="site already looks modern")
             elif places.looks_like_big_company(p["name"], *(e for e, _ in report.emails)):

@@ -1,19 +1,14 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Clock, MapPin, Plus, Check, Scissors, Sparkle, Drop, WhatsappLogo, X } from "@phosphor-icons/react";
-import credits from "../data/credits-salon.json";
 import { PHONE, bengaluruNow, clock, niceDate, openDays } from "../shared/site";
 import { useJson, type Loaded } from "../shared/useJson";
-import { Credits, DayChips, DemoBar, Field, LoadError, Magnetic, MessagePreview, itemIn, listIn, makePic, spring } from "../shared/ui";
+import { DayChips, DemoBar, Field, LoadError, Magnetic, MessagePreview, itemIn, listIn, spring } from "../shared/ui";
+import { CLOSED_DAY, Flower, Footer, Pic, SHOP, type Group, type Service } from "./parts";
 
-const SHOP = "Mallige";
-const Pic = makePic("salon", credits);
 const OPEN = 10 * 60, CLOSE = 20 * 60 + 30, STEP = 15;
-const CLOSED_DAY = 2; // Tuesday
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-type Group = { id: string; name: string };
-type Service = { id: string; group: string; name: string; minutes: number; note: string };
 type Stylist = { id: string; name: string; years: number; known_for: string; does: string[]; off: number[] };
 type Menu = { groups: Group[]; services: Service[]; stylists: Stylist[] };
 
@@ -58,10 +53,15 @@ function freeStarts(stylist: Stylist, iso: string, minutes: number): number[] {
 // ------------------------------------------------------------------------------------------------ page
 export default function App() {
   const [menu, retry] = useJson<Menu>("mallige-services.json");
-  const [chosen, setChosen] = useState<string[]>([]);
+  // A service page links here with its service already added: ?add=b-trial#book
+  const [chosen, setChosen] = useState<string[]>(() => new URLSearchParams(location.search).getAll("add"));
   const services = menu.status === "ok" ? menu.data.services : [];
   const picked = chosen.map((id) => services.find((s) => s.id === id)).filter((s): s is Service => Boolean(s));
   const toggle = (id: string) => setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
+  // The section a link points at doesn't exist until the list has loaded, so go there then.
+  useEffect(() => {
+    if (menu.status === "ok" && location.hash) document.querySelector(location.hash)?.scrollIntoView({ behavior: "instant" });
+  }, [menu.status]);
 
   return (
     <div>
@@ -78,15 +78,6 @@ export default function App() {
       </main>
       <Footer />
     </div>
-  );
-}
-
-function Flower({ className = "" }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 32 32" aria-hidden className={className}>
-      {[0, 72, 144, 216, 288].map((r) => <ellipse key={r} cx="16" cy="8.5" rx="3.6" ry="6.5" fill="currentColor" transform={`rotate(${r} 16 16)`} />)}
-      <circle cx="16" cy="16" r="2.6" fill="rgb(var(--accent))" />
-    </svg>
   );
 }
 
@@ -439,6 +430,7 @@ function Bridal() {
               <li key={a} className="py-3">{a}<span className="block text-sm text-soft">{c}</span></li>
             ))}
           </ul>
+          <a href={`${import.meta.env.BASE_URL}mallige-salon/bridal-makeup/`} className="btn-line mt-8 px-6">More about bridal makeup</a>
         </div>
       </div>
     </section>
@@ -459,24 +451,5 @@ function Visit() {
       <Pic name="salon-counter" sizes="(min-width: 768px) 40vw, 100vw" alt="A salon's reception counter, shelves of products and a styling chair"
         className="aspect-[4/3] w-full rounded-[1.5rem] object-cover" />
     </section>
-  );
-}
-
-function Footer() {
-  return (
-    <footer className="bg-ink text-ground">
-      <div className="page grid gap-10 py-16 md:grid-cols-[1.4fr_1fr]">
-        <div>
-          <p className="flex items-center gap-3 font-display text-6xl italic md:text-8xl"><Flower className="h-12 w-12 text-ground md:h-16 md:w-16" /> Mallige</p>
-          <p className="mt-4 max-w-[52ch] text-ground/80">
-            A demo salon website by Adithya Baliga, Bengaluru: services with times, and bookings that only offer slots the
-            stylist is free for, arriving on the salon's WhatsApp. No booking app, no commission.
-          </p>
-        </div>
-        <div className="text-ground/85">
-          <Credits credits={credits} note="Services, stylists and the address are sample content for this demo. The diary is made up." />
-        </div>
-      </div>
-    </footer>
   );
 }

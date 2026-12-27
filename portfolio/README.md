@@ -6,5 +6,5 @@ Static site (no build step) for https://baliga04-dev.github.io: ThreeUI's "Kage"
 - `page.css` is Kage's stylesheet with this page's additions at the end (the foreground cut-outs stand behind the page here, so they never hide content).
 - `app.js` runs the demo phone (bakery, salon, clinic) and the WhatsApp links. Set your number in `site.config.js`.
 - `?shot=N` renders scroll position N still (for screenshots); `?nogl=1` shows the no-WebGL fallback. `assets/poster.webp` is the link-preview image.
-- Prices are not shown on the site; they go into each client's proposal from Tiga's Settings, "Your prices".
+- Prices, advances and payment terms are not mentioned on the site or the demos (the owner's rule); they go into each client's proposal from Tiga's Settings, "Your prices".
 - Fonts are bundled under `fonts/` (SIL Open Font License; licences included). three.js is in `vendor/` (MIT).

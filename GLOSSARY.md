@@ -6,6 +6,10 @@ Words used in Tiga's code, UI and docs. Use these names; don't invent synonyms.
 - **Lead**: a scored news or forum item from `leads.py`. A lead becomes a Prospect when the Analyst stores it.
 - **Draft**: an email in the approval inbox (`outreach` table, status `drafted`). Nothing is sent until the owner approves it; then `Mailer.send_next` sends it within limits.
 - **Nera**: the mail editor. Reads a Draft against the shop's own website and rewrites it short and direct; never approves or sends.
+- **Today's 5**: the few Drafts most worth reading, best first, each with its reason (`picks.py`). "Approve all" approves exactly the words that were on screen.
+- **Clean week**: seven days since the first send with at most one bounce and one unsubscribe. Only a clean week raises the daily limit.
+- **Offer**: something to propose besides a website (founding shop, monthly plan, service pages, WhatsApp Business setup), in words to say and without an amount (`offers.py`). The owner sets the price on the rate card.
+- **Founding shop**: one of three shops that get a founding price in return for a few honest lines and permission to show the work.
 - **Suggestion**: an R&D bot proposal the owner has not said yes or no to yet (an `improvement` for the Dev bot or an `idea` for the owner).
 - **Suppression**: an address or domain that must never be emailed again (STOP, unsubscribe, decline, bounce). Permanent.
 - **Deal**: a Prospect or reply that has turned into a possible paid job; moves interested -> call_booked -> proposal_sent -> won/lost -> in_progress -> delivered -> paid.

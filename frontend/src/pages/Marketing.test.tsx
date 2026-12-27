@@ -18,7 +18,8 @@ const week = (start: string, over = {}) => ({
 })
 const stop = (over = {}) => ({
   id: 7, name: 'Sri Ganesh Bakery', category: 'bakery', address: '11th Main, Jayanagar', website: '', phone: '',
-  problems: [], why: ["There's no website on your map listing."], ref: 'T7', walk_m: 220, ...over,
+  problems: [], why: ["There's no website on your map listing."], ref: 'T7', walk_m: 220,
+  hours: null, opener: '', hours_first: false, maps_url: 'https://www.google.com/maps/search/?api=1&query=x', ...over,
 })
 
 beforeEach(() => {
@@ -227,5 +228,42 @@ describe('Marketing', () => {
     await waitFor(() => expect(asked[1]).toContain('lat=12.931'))
     expect(await screen.findByText(/in Where you are/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /print every audit sheet \(1\)/i }).getAttribute('href')).toContain('lon=77.584')
+  })
+
+  it('records wrong hours and shows what to say first', async () => {
+    const route = (over = {}) => ({ ok: true, locality: 'Jayanagar', stops: [stop({ hours_first: true, ...over })], without_coordinates: 0, total_m: 220, minutes: 3 })
+    mock.get('/marketing/route', route())
+    const saved: unknown[] = []
+    server.use(http.put('*/api/marketing/hours/7', async ({ request }) => { saved.push(await request.json()); return HttpResponse.json({ ok: true, hours: {} }) }))
+    const user = userEvent.setup()
+    renderApp('/marketing?tab=walk-ins')
+    await user.click(await screen.findByRole('button', { name: 'Plan the route' }))
+    expect(await screen.findByText(/check its hours on google before you go in/i)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /hours of sri ganesh bakery/i }))
+    const dialog = await screen.findByRole('dialog', { name: 'Google hours: Sri Ganesh Bakery' })
+    await user.click(within(dialog).getByLabelText("They don't match"))
+    await user.type(within(dialog).getByLabelText('Google says'), '9 to 7')
+    await user.type(within(dialog).getByLabelText('The board says'), '9 to 10')
+    mock.get('/marketing/route', route({ opener: "Google says you're open 9 to 7, but your board says 9 to 10.", hours: { verdict: 'wrong', listed: '9 to 7', actual: '9 to 10', holidays_missing: false } }))
+    await user.click(within(dialog).getByRole('button', { name: 'Save the hours' }))
+    await waitFor(() => expect(saved).toEqual([{ verdict: 'wrong', listed: '9 to 7', actual: '9 to 10', holidays_missing: false }]))
+    expect(await screen.findByText(/but your board says 9 to 10/)).toBeInTheDocument()
+  })
+
+  it('shows the offers without amounts and gives a founding place', async () => {
+    const offer = (over = {}) => ({ id: 'founding', title: 'Three founding shops', who: 'People you know', get: ['A website'], ask: ['A few honest lines'], say: 'Shall I tell you what I would make?', note: '', rates: [], priced: true, print: 'founding', taken: [], places: 3, ...over })
+    const plan = offer({ id: 'plan', title: 'Website and care, paid monthly', priced: false, print: '', taken: undefined, places: undefined })
+    mock.get('/marketing/offers', { ok: true, items: [offer(), plan] })
+    const calls = mock.record('/marketing/founding', { ok: true, items: [offer({ taken: [{ shop: 'Sri Bakery', at: 'x' }] }), plan] })
+    const user = userEvent.setup()
+    renderApp('/marketing?tab=offers')
+    expect(await screen.findByText('3 of 3 places left')).toBeInTheDocument()
+    expect(screen.getAllByRole('link', { name: 'Set your price' })).toHaveLength(1)
+    expect(document.querySelector('main')?.textContent).not.toMatch(/₹|Rs /)
+    await user.type(screen.getByLabelText('A shop that said yes'), 'Sri Bakery')
+    await user.click(screen.getByRole('button', { name: 'Give a place' }))
+    expect(await screen.findByText('2 of 3 places left')).toBeInTheDocument()
+    expect(calls).toEqual([{ shop: 'Sri Bakery' }])
+    expect(screen.getByRole('link', { name: /print the note for sri bakery/i })).toHaveAttribute('href', '/api/marketing/print/founding?shop=Sri+Bakery')
   })
 })

@@ -29,7 +29,8 @@ export function RateCard() {
 
   return (
     <Card title="Your prices" raised>
-      <p className="mb-3 text-sm text-ink-2">Starter Bengaluru rates for a new freelancer. Change any of them; proposals use these.</p>
+      <p className="mb-3 text-sm text-ink-2">Only you see these, and the clients you send a proposal to. A box left empty
+        means the price isn't set yet, and that service can't go into a proposal.</p>
       {error && <div className="mb-3"><Notice>{error}</Notice></div>}
       {note && <div className="mb-3"><Notice tone="info">{note}</Notice></div>}
       <ul className="divide-y divide-rule">
@@ -39,7 +40,8 @@ export function RateCard() {
             <input id={`rate-name-${r.id}`} className="input" value={r.name} onChange={(e) => update(r.id, { name: e.target.value })} />
             <label className="sr-only" htmlFor={`rate-price-${r.id}`}>Price of {r.name} in rupees</label>
             <span className="flex items-center gap-1">
-              ₹<input id={`rate-price-${r.id}`} inputMode="numeric" className="input" value={r.price}
+              ₹<input id={`rate-price-${r.id}`} inputMode="numeric" className="input" value={r.price || ''}
+                placeholder={r.free ? 'Free' : 'Not set'}
                 onChange={(e) => update(r.id, { price: Number(e.target.value.replace(/\D/g, '')) || 0 })} />
             </span>
             <span className="col-span-2 text-xs text-ink-3">per {r.unit}{r.days ? ` · about ${r.days} days` : ''}</span>

@@ -85,3 +85,20 @@ def test_a_mailto_link_with_a_stray_space_still_gives_a_clean_address():
 def test_the_bengaluru_office_comes_before_other_cities():
     found = [("info-delhi@firm.in", "p"), ("info@firm.in", "p"), ("info-blore@firm.in", "p")]
     assert [e for e, _ in sitecheck._nearest_first(found)] == ["info-blore@firm.in", "info@firm.in", "info-delhi@firm.in"]
+
+
+SELLER = """<html><head><meta name="viewport" content="width=device-width"><title>SriBakery.com — Premium Domain For Sale | Seller</title></head>
+<body><a href="/dashboard">My Dashboard</a> Write to service@seller.example</body></html>"""
+
+
+async def test_nothing_is_taken_from_a_web_address_that_is_for_sale(http):
+    http.add("sribakery.com/robots.txt", status=404, text="")
+    http.add("sribakery.com", text=SELLER)
+    report = await sitecheck.inspect("http://sribakery.com", year=2026)
+    assert report.for_sale and report.emails == [] and report.problems == []
+
+
+async def test_a_shop_that_sells_things_is_not_mistaken_for_a_domain_seller(http):
+    http.add("sri3.in/robots.txt", status=404, text="")
+    http.add("sri3.in", text=OLD.replace("Call us!", "Plots for sale. Cakes available. Visit our domain of taste."))
+    assert not (await sitecheck.inspect("http://sri3.in", year=2026)).for_sale

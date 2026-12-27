@@ -187,3 +187,25 @@ def test_erase_on_request_from_the_page(client):
     out = client.post("/api/marketing/erase", json={"who": "98450 12345"}).json()
     assert out == {"ok": True, "erased": {"contacts": 0, "mails": 0, "shops": 1}}
     assert client.post("/api/marketing/erase", json={"who": "Ravi"}).json()["ok"] is False
+
+
+def test_offers_founding_places_and_their_pages(client):
+    got = client.get("/api/marketing/offers").json()
+    assert got["ok"] and len(got["items"]) == 4
+    out = client.post("/api/marketing/founding", json={"shop": "Sri Bakery"}).json()
+    assert out["items"][0]["taken"][0]["shop"] == "Sri Bakery"
+    assert not client.post("/api/marketing/founding", json={"shop": "Sri Bakery"}).json()["ok"]
+    assert client.post("/api/marketing/founding/remove", json={"shop": "Sri Bakery"}).json()["items"][0]["taken"] == []
+    for path in ("founding?shop=Sri", "whatsapp-setup"):
+        page = client.get(f"/api/marketing/print/{path}")
+        assert page.status_code == 200 and "default-src 'none'" in page.headers["content-security-policy"]
+
+
+def test_hours_seen_on_google_reach_the_printed_sheet(client):
+    shop, _ = services.get_store().upsert_prospect({"key": "osm:1", "source": "osm", "name": "Dosa Corner", "category": "restaurant",
+                                                    "status": "ready"})
+    url = f"/api/marketing/hours/{shop['id']}"
+    assert not client.put(url, json={"verdict": "wrong", "listed": "9 to 9"}).json()["ok"]
+    assert client.put(url, json={"verdict": "wrong", "listed": "9 to 9", "actual": "11 to 11"}).json()["hours"]["verdict"] == "wrong"
+    assert "the board at your door says 11 to 11" in client.get(f"/api/marketing/print/audit/{shop['id']}").text
+    assert not client.put("/api/marketing/hours/999", json={"verdict": "right"}).json()["ok"]

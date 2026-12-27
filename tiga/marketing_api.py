@@ -5,8 +5,10 @@ from pydantic import BaseModel, ConfigDict, Field
 
 import billing
 import marketing
+import offers
 import services
 from marketing import MarketingError
+from offers import OfferError
 
 router = APIRouter(prefix="/api/marketing")
 # Printable pages: no scripts, no network, framed by nothing (the QR codes are inline SVG).
@@ -190,6 +192,21 @@ def best_localities(category: str = "all", radius_km: float = 1.0) -> dict:
     return {"ok": True, "items": marketing.best_localities(services.get_store(), category, radius_km, marketing.now())}
 
 
+class HoursIn(_In):
+    verdict: str = Field(max_length=10)
+    listed: str = Field(default="", max_length=80)
+    actual: str = Field(default="", max_length=80)
+    holidays_missing: bool = False
+
+
+@router.put("/hours/{prospect_id}")
+def put_hours(prospect_id: int, body: HoursIn) -> dict:
+    try:
+        return {"ok": True, "hours": marketing.save_hours(services.get_store(), prospect_id, **body.model_dump(), now=marketing.now())}
+    except MarketingError as exc:
+        return _refuse(exc)
+
+
 @router.post("/visits")
 def visit(body: VisitIn) -> dict:
     try:
@@ -326,7 +343,7 @@ def ask_done(deal_id: int, kind: str) -> dict:
 @router.get("/print/audit/{prospect_id}", response_class=HTMLResponse)
 def print_audit(prospect_id: int) -> HTMLResponse:
     try:
-        prospect = services.get_store().get_prospect(prospect_id)
+        prospect = marketing.with_hours(services.get_store(), prospect_id)
     except KeyError:
         return HTMLResponse("No such shop.", status_code=404, headers={"Content-Security-Policy": _CSP})
     try:
@@ -356,10 +373,55 @@ def print_route_audits(locality: str = "", category: str = "all", radius_km: flo
     store = services.get_store()
     try:
         out = marketing.route(store, locality or None, category, radius_km, marketing.now(), start=_start(lat, lon))
-        page = marketing.audit_sheets_html([store.get_prospect(s["id"]) for s in out["stops"]], owner=marketing.owner_name(),
+        page = marketing.audit_sheets_html([marketing.with_hours(store, s["id"]) for s in out["stops"]], owner=marketing.owner_name(),
                                            whatsapp=marketing.owner_whatsapp(), demos_url=marketing.demos_url(),
                                            today=marketing.now().astimezone(marketing.IST).date(),
                                            privacy_url=marketing.privacy_url())
     except MarketingError as exc:
         return HTMLResponse(str(exc), status_code=400, headers={"Content-Security-Policy": _CSP})
+    return HTMLResponse(page, headers={"Content-Security-Policy": _CSP})
+
+
+# --- offers (no amounts: prices live on the rate card) ----------------------------------------------------
+class FoundingIn(_In):
+    shop: str = Field(default="", max_length=120)
+
+
+def _today():
+    return marketing.now().astimezone(marketing.IST).date()
+
+
+def _offers() -> dict:
+    return {"ok": True, "items": offers.sheet(services.get_store(), demos_url=marketing.demos_url())}
+
+
+@router.get("/offers")
+def get_offers() -> dict:
+    return _offers()
+
+
+@router.post("/founding")
+def add_founding(body: FoundingIn) -> dict:
+    try:
+        offers.add_founding_shop(services.get_store(), body.shop, marketing.now())
+    except OfferError as exc:
+        return _refuse(exc)
+    return _offers()
+
+
+@router.post("/founding/remove")
+def remove_founding(body: FoundingIn) -> dict:
+    offers.remove_founding_shop(services.get_store(), body.shop)
+    return _offers()
+
+
+@router.get("/print/founding", response_class=HTMLResponse)
+def print_founding(shop: str = "") -> HTMLResponse:
+    page = offers.founding_note_html(shop[:120], owner=marketing.owner_name(), today=_today())
+    return HTMLResponse(page, headers={"Content-Security-Policy": _CSP})
+
+
+@router.get("/print/whatsapp-setup", response_class=HTMLResponse)
+def print_whatsapp_setup(shop: str = "") -> HTMLResponse:
+    page = offers.whatsapp_setup_html(shop[:120], today=_today())
     return HTMLResponse(page, headers={"Content-Security-Policy": _CSP})

@@ -4,6 +4,7 @@ import { PageHeader, Toast } from '../components/ui';
 import { WeekPanel } from './marketing/Week';
 import { NetworkPanel } from './marketing/Network';
 import { WalkInsPanel } from './marketing/WalkIns';
+import { OffersPanel } from './marketing/Offers';
 import { ContactsPanel } from './marketing/Contacts';
 import { InterviewsPanel } from './marketing/Interviews';
 import { CalculatorPanel } from './marketing/Calculator';
@@ -12,6 +13,7 @@ const TABS = [
   { id: 'week', label: 'This week' },
   { id: 'network', label: 'My network' },
   { id: 'walk-ins', label: 'Walk-ins' },
+  { id: 'offers', label: 'Offers' },
   { id: 'contacts', label: 'Contacts' },
   { id: 'interviews', label: 'Interviews' },
   { id: 'calculator', label: 'Commission maths' },
@@ -41,7 +43,7 @@ export function Marketing() {
         title="Marketing"
         description="Win shops the way they're won: people you know, walk-in visits, and follow-ups only to people who said yes. Tiga prepares and remembers; you talk and press send."
       />
-      <div role="tablist" aria-label="Marketing" className="mb-6 flex gap-1 overflow-x-auto border-b border-rule">
+      <div role="tablist" aria-label="Marketing" className="mb-6 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-rule">
         {TABS.map((t, i) => (
           <button
             key={t.id}
@@ -63,6 +65,7 @@ export function Marketing() {
         {tab === 'week' && <WeekPanel onToast={setToast} />}
         {tab === 'network' && <NetworkPanel onToast={setToast} />}
         {tab === 'walk-ins' && <WalkInsPanel onToast={setToast} />}
+        {tab === 'offers' && <OffersPanel onToast={setToast} />}
         {tab === 'contacts' && <ContactsPanel onToast={setToast} />}
         {tab === 'interviews' && <InterviewsPanel onToast={setToast} />}
         {tab === 'calculator' && <CalculatorPanel />}

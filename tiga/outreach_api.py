@@ -132,6 +132,25 @@ def reject_batch(body: BatchIn) -> dict:
     return _guard(lambda: {"ok": True, "count": services.get_mailer().reject_batch(body.niche)})
 
 
+class SeenDraft(BaseModel):
+    id: int
+    updated_at: str = Field(max_length=40)
+
+
+class SeenIn(BaseModel):
+    items: list[SeenDraft] = Field(min_length=1, max_length=10)
+
+
+@router.get("/outreach/today")
+def todays_drafts() -> dict:
+    return {"ok": True, "items": services.get_mailer().todays()}
+
+
+@router.post("/outreach/approve-seen")
+def approve_seen(body: SeenIn) -> dict:
+    return _guard(lambda: {"ok": True, **services.get_mailer().approve_seen([i.model_dump() for i in body.items])})
+
+
 @router.patch("/outreach/{outreach_id}")
 def edit_draft(outreach_id: int, body: DraftEditIn) -> dict:
     def edit():

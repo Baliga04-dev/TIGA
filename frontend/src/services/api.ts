@@ -12,7 +12,10 @@ import type {
   AgentRunResponse,
   GithubSyncResponse,
   FindLeadsResponse,
+  HoursCheck,
+  Offer,
   OutreachItem,
+  TodaysPick,
   Batch,
   PhonePairing,
   NewDraft,
@@ -181,6 +184,11 @@ export const api = {
   getScorecard: () => request<{ ok: true; scorecard: Scorecard }>('/outreach/scorecard'),
 
   listBatches: () => request<{ ok: true; items: Batch[] }>('/outreach/batches'),
+
+  todaysDrafts: () => request<{ ok: true; items: TodaysPick[] }>('/outreach/today'),
+
+  approveSeen: (items: { id: number; updated_at: string }[]) =>
+    post<{ ok: true; approved: number; changed: number }>('/outreach/approve-seen', { items }),
 
   approveBatch: (niche: string) => post<{ ok: true; count: number }>('/outreach/batches/approve', { niche }),
 
@@ -388,6 +396,11 @@ export const api = {
     })}`),
   bestLocalities: (category: string, radiusKm: number) =>
     request<{ ok: true; items: { locality: string; shops: number }[] }>(`/marketing/best-localities?${new URLSearchParams({ category, radius_km: String(radiusKm) })}`),
+  saveHours: (id: number, check: HoursCheck) =>
+    request<{ ok: true; hours: HoursCheck }>(`/marketing/hours/${id}`, { method: 'PUT', body: JSON.stringify(check) }),
+  listOffers: () => request<{ ok: true; items: Offer[] }>('/marketing/offers'),
+  addFoundingShop: (shop: string) => post<{ ok: true; items: Offer[] }>('/marketing/founding', { shop }),
+  removeFoundingShop: (shop: string) => post<{ ok: true; items: Offer[] }>('/marketing/founding/remove', { shop }),
   logVisit: (visit: { prospect_id: number; outcome: VisitOutcome; name: string; phone: string; consent: Channel[]; notice: boolean; note: string; dnc: boolean }) =>
     post<{ ok: true; contact: Contact }>('/marketing/visits', visit),
   inbound: (message: { ref: string; name: string; phone: string; note: string }) =>

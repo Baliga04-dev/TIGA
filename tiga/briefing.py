@@ -84,6 +84,7 @@ async def build(store: Store, mailer: Mailer, now: datetime,
     hello = "Good morning" if now.hour < 12 else "Good afternoon" if now.hour < 17 else "Good evening"
     spoken = f"{hello}, Adithya. " + ". ".join(todo[:3] or ["Nothing urgent today"]) + "."
     return {"cards": cards, "text": spoken, "todo": items, "weather": forecast, "greeting": f"{hello}, Adithya",
-            "figures": {"sent_today": card["sent_today"], "daily_cap": card["daily_cap"], "replies": card["replies"],
+            "figures": {"sent_today": card["sent_today"], "daily_cap": card["daily_cap"],
+                        "cap_note": card["cap_note"], "replies": card["replies"],
                         "interested": card["interested"], "pipeline_value": money["pipeline_value"],
                         "to_collect": money["advance_due"] + money["balance_due"]}}

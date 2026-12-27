@@ -19,8 +19,8 @@
     { "id": "m-shave", "group": "men", "name": "Clean shave", "minutes": 20, "note": "Single-use blade, every time." },
     { "id": "m-massage", "group": "men", "name": "Head massage with oil", "minutes": 20, "note": "Coconut or almond oil." },
     { "id": "m-colour", "group": "men", "name": "Hair colour", "minutes": 45, "note": "Covers grey; natural shades." },
-    { "id": "b-trial", "group": "bridal", "name": "Bridal trial", "minutes": 90, "note": "Hair and make-up trial, three weeks before the wedding. Adjusted against the bridal package." },
-    { "id": "b-mehndi", "group": "bridal", "name": "Bridal mehndi, both hands", "minutes": 120, "note": "Front and back, to the elbow. Feet are extra." },
+    { "id": "b-trial", "group": "bridal", "name": "Bridal trial", "minutes": 90, "note": "Hair and make-up trial, three weeks before the wedding." },
+    { "id": "b-mehndi", "group": "bridal", "name": "Bridal mehndi, both hands", "minutes": 120, "note": "Front and back, to the elbow. Add feet if you like." },
     { "id": "b-saree", "group": "bridal", "name": "Saree draping", "minutes": 30, "note": "Any style: Mysore, Coorg, Nivi." }
   ],
   "stylists": [

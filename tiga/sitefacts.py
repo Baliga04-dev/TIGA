@@ -25,6 +25,11 @@ MAX_PAGES, MAX_LINKS, RETRY_SECONDS = 8, 12, 3
 ENOUGH_TEXT = 300   # less than this is a page drawn by scripts: what is missing from it can't be claimed
 _ORDER = ("hours", "template_text", "broken_link", "site_down", "no_https", "not_mobile", "no_phone", "old_year",
           "slow", "no_area")
+# The words of each `Fact.say` that give its kind away, so a saved note ("Nera saw: ...") can be weighed later.
+_SIGNS = {"hours": "AM and PM look mixed up", "template_text": "leftover template text", "broken_link": "opens a page that isn't there",
+          "site_down": "didn't open when I tried it", "no_https": "mark your website \"Not secure\"",
+          "not_mobile": "hard to read on a phone", "no_phone": "couldn't find a phone number", "old_year": "still says ",
+          "slow": "seconds to open", "no_area": "doesn't say which part of", "no_website": "couldn't find a website for"}
 _PLACES = ("contact", "location", "branch", "outlet", "reach", "find us", "visit", "address", "reserv", "book")
 _PAGES = ("service", "menu", "about", "room", "price", "treatment", "product")
 _REFUSED = {401, 403, 406, 429, 503}   # the site turned a robot away: it may be fine for people
@@ -55,7 +60,13 @@ class Look:
     opened: bool = False
     refused: bool = False      # robots.txt or the server turned Tiga away: nothing can be said either way
     no_solicit: bool = False
+    for_sale: bool = False     # the web address is being sold: the shop isn't there, and neither is its mail
     facts: list[Fact] = field(default_factory=list)
+
+
+def kinds_in(note: str) -> list[str]:
+    """The kinds of fact a note mentions, in the order it says them."""
+    return sorted((k for k, sign in _SIGNS.items() if sign in note), key=lambda k: note.index(_SIGNS[k]))
 
 
 def _host(url: str) -> str:
@@ -189,6 +200,9 @@ async def look(url: str, *, year: int, problems: tuple[str, ...] | list[str] = (
                 seen.facts = [Fact("site_down", "Your website didn't open when I tried it this week.")]
             return seen
         seen.opened = True
+        if sitecheck.for_sale(BeautifulSoup(home.text, "lxml")):
+            seen.for_sale = True
+            return seen
 
         base, facts, texts, links, places, phone = str(home.url), [], [], [], [], False
         todo, read = [(base, home)], {urldefrag(base)[0], url}

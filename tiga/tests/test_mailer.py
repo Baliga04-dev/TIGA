@@ -106,6 +106,45 @@ def test_week_one_cap_is_five_then_it_ramps(mailer, sender):
     assert mailer.daily_cap(T0 + timedelta(days=400)) == 20  # never above the hard cap
 
 
+def sent_on(store, day, status="sent", n=1):
+    for i in range(n):
+        d = store.add_outreach(f"{status}{day}{i}@c.io", "Hello", "Body")
+        store.update_outreach(d["id"], status=status, sent_at=(T0 + timedelta(days=day)).isoformat(timespec="seconds"))
+
+
+def test_a_week_with_two_bounces_does_not_raise_the_limit(mailer, store):
+    sent_on(store, 0, n=4)
+    sent_on(store, 1, "bounced", n=2)
+    note = mailer.cap_note(T0 + timedelta(days=3))   # known before the raise would have come
+    assert mailer.daily_cap(T0 + timedelta(days=7, minutes=1)) == 5
+    assert "2 mails bounced in the week from 21 October" in note and "4 November at the earliest" in note
+    assert mailer.cap_note(T0 + timedelta(days=8)) == note   # the same date, a week closer
+    assert mailer.scorecard(now=T0 + timedelta(days=8))["cap_note"] == note
+
+
+def test_the_limit_rises_again_after_a_clean_week(mailer, store):
+    sent_on(store, 0, "unsubscribed", n=2)
+    sent_on(store, 8, "bounced", n=1)   # one in a week is ordinary
+    assert "2 people asked to be left alone" in mailer.cap_note(T0 + timedelta(days=9))
+    assert mailer.daily_cap(T0 + timedelta(days=13)) == 5
+    assert mailer.daily_cap(T0 + timedelta(days=14)) == 10 and mailer.cap_note(T0 + timedelta(days=14)) == ""
+
+
+def test_the_owners_number_for_today_still_wins_over_a_held_limit(mailer, store):
+    sent_on(store, 0, "bounced", n=2)
+    mailer.set_day_cap(8, now=T0 + timedelta(days=8))
+    assert mailer.daily_cap(T0 + timedelta(days=8)) == 8 and mailer.cap_note(T0 + timedelta(days=8)) == ""
+
+
+def test_several_drafts_are_approved_only_as_they_were_read(mailer, store):
+    a, b, c = (draft(mailer, email=f"p{i}@c{i}.io") for i in range(3))
+    store._db.execute("UPDATE outreach SET updated_at = '2026-01-01T00:00:00+00:00' WHERE id = ?", (b["id"],))   # rewritten since
+    mailer.reject(c["id"])
+    out = mailer.approve_seen([{"id": d["id"], "updated_at": d["updated_at"]} for d in (a, b, c)])
+    assert out == {"approved": 1, "changed": 2}
+    assert [mailer.get(d["id"])["status"] for d in (a, b, c)] == ["approved", "drafted", "rejected"]
+
+
 def test_gap_between_sends_is_enforced(store, sender):
     m = Mailer(store, sender, postal_address=ADDRESS, gap_seconds=lambda: 300)
     for i in range(2):

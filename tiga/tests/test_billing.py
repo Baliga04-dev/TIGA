@@ -24,7 +24,7 @@ def deal(**kw):
 def test_starter_rates_exist_and_can_be_edited(store):
     rates = billing.get_rates(store)
     assert {r["id"] for r in rates} >= {"one_page", "business_site", "redesign", "photo_edit"}
-    assert all(r["price"] > 0 for r in rates)
+    assert all(r["price"] > 0 for r in rates if r["id"] in ("one_page", "business_site", "care"))
     edited = [{**r, "price": 18000} if r["id"] == "business_site" else r for r in rates]
     billing.set_rates(store, edited)
     assert next(r for r in billing.get_rates(store) if r["id"] == "business_site")["price"] == 18000
@@ -139,3 +139,37 @@ def test_the_photo_refresh_is_a_monthly_add_on(store):
     refresh = next(r for r in billing.get_rates(store) if r["id"] == "photo_refresh")
     assert refresh["unit"] == "month" and "Google" in refresh["name"] and "photos" in refresh["description"]
     assert "never generated or stock" in refresh["description"]   # AI or stock photos count against a listing
+
+
+# --- offers without a price yet ----------------------------------------------------------------------
+UNPRICED = {"plan_start", "plan_starter", "plan_business", "plan_growth", "service_pages"}
+
+
+def test_new_services_wait_for_the_owners_price_before_they_can_be_proposed(store):
+    rates = billing.get_rates(store)
+    assert {r["id"] for r in rates if not billing.is_priced(r)} == UNPRICED
+    with pytest.raises(ValueError, match="Set your price for Service pages"):
+        billing.build_proposal(deal(), [{"rate_id": "service_pages", "qty": 1}], rates, BIZ, TODAY)
+    billing.set_rates(store, [{**r, "price": 4000} if r["id"] == "service_pages" else r for r in rates])
+    p = billing.build_proposal(deal(), [{"rate_id": "service_pages", "qty": 1}], billing.get_rates(store), BIZ, TODAY)
+    assert p["total"] == 4000
+
+
+def test_a_free_setup_goes_into_a_proposal_as_included_and_stays_free_when_saved(store):
+    billing.set_rates(store, billing.get_rates(store))
+    items = [{"rate_id": "one_page", "qty": 1}, {"rate_id": "whatsapp_setup", "qty": 1}]
+    p = billing.build_proposal(deal(), items, billing.get_rates(store), BIZ, TODAY)
+    assert "- WhatsApp Business setup: included" in billing.proposal_text(p) and "Rs 0" not in billing.proposal_text(p)
+    assert "Included" in billing.render_html("proposal", p)
+
+
+def test_a_card_saved_before_a_service_existed_still_gets_it(store):
+    old = [r for r in billing.get_rates(store) if r["id"] == "one_page"]
+    billing.set_rates(store, [{**old[0], "price": 7000}])
+    rates = {r["id"]: r for r in billing.get_rates(store)}
+    assert rates["one_page"]["price"] == 7000 and "service_pages" in rates
+
+
+def test_the_handover_sheet_has_a_row_for_the_whatsapp_setup():
+    sheet = billing.build_handover(deal(), BIZ, {}, TODAY)
+    assert any(r.startswith("WhatsApp Business") for r in sheet["rows"])
