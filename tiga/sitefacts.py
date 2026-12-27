@@ -2,10 +2,11 @@
 
 Interface: `await look(url, *, year, problems=()) -> Look`. `Look.facts` is strongest first; every `Fact.say` is a
 true sentence said to the owner ("Your opening hours read ..."), and `Fact.quote` is on the page word for word.
-Reads the homepage and up to four of its own pages, follows robots.txt, and never raises for a site that won't open.
+Reads the homepage and up to seven of its own pages, follows robots.txt, and never raises for a site that won't open.
 
 It reads more pages than `sitecheck.inspect` (which finds and scores prospects) because a mail makes a claim to the
-owner's face: "no phone number on your site" must hold for the contact page too, not only for the homepage.
+owner's face. "No phone number" and "no area" are only said when every page that would carry them (contact, locations,
+branches, bookings) was read; one page left unread, and nothing is said to be missing.
 """
 from __future__ import annotations
 
@@ -20,11 +21,12 @@ from bs4 import BeautifulSoup
 
 import sitecheck
 
-MAX_PAGES, MAX_LINKS, RETRY_SECONDS = 5, 12, 3
+MAX_PAGES, MAX_LINKS, RETRY_SECONDS = 8, 12, 3
 ENOUGH_TEXT = 300   # less than this is a page drawn by scripts: what is missing from it can't be claimed
 _ORDER = ("hours", "template_text", "broken_link", "site_down", "no_https", "not_mobile", "no_phone", "old_year",
           "slow", "no_area")
-_PAGES = ("contact", "service", "menu", "about", "room", "price", "treatment", "product")
+_PLACES = ("contact", "location", "branch", "outlet", "reach", "find us", "visit", "address", "reserv", "book")
+_PAGES = ("service", "menu", "about", "room", "price", "treatment", "product")
 _REFUSED = {401, 403, 406, 429, 503}   # the site turned a robot away: it may be fine for people
 _TEMPLATE = re.compile(
     r"lorem ipsum|just another wordpress site|this is a sample page|your (?:text|content|tagline|address) (?:goes )?here|"
@@ -35,6 +37,7 @@ _HOURS = re.compile(rf"(?:(?P<days>{_DAY}(?:\s*(?:-|–|to|&|and)\s*{_DAY})?)\s*
                     r"(?P<span>(?P<h1>\d{1,2})(?:[:.](?P<m1>\d{2}))?\s*(?P<a1>[ap])\.?m\.?\s*(?:-|–|—|to)\s*"
                     r"(?P<h2>\d{1,2})(?:[:.](?P<m2>\d{2}))?\s*(?P<a2>[ap])\.?m\b\.?)", re.I)
 _PHONE = re.compile(r"\+91[\s-]?\d[\d\s-]{8,}|\b1800[\s-]?\d|\b0\d{2,4}[\s-]\d{6,8}\b")
+_ANY_NUMBER = re.compile(r"(?<!\d)\d(?:[\s().–-]{0,3}\d){9,13}(?!\d)")   # ten digits or more, however they are spaced
 _HIDDEN = re.compile(r"display\s*:\s*none|visibility\s*:\s*hidden", re.I)
 _HIDDEN_CLASS = re.compile(r"\b(?:popup|modal|hidden|hide|d-none|sr-only|screen-reader-text)\b", re.I)
 
@@ -59,6 +62,23 @@ def _host(url: str) -> str:
     return (urlparse(url).hostname or "").lower().removeprefix("www.")
 
 
+def _key(url: str) -> tuple[str, str, str]:
+    """The same page, however its address is written (www, a slash at the end, http or https)."""
+    parsed = urlparse(url)
+    return _host(url), parsed.path.rstrip("/").lower(), parsed.query
+
+
+def _about(words: tuple[str, ...], text: str, url: str) -> bool:
+    parsed = urlparse(url)
+    return any(w in f"{text} {parsed.path} {parsed.query}".lower() for w in words)
+
+
+def _has_phone(soup: BeautifulSoup, text: str) -> bool:
+    """Generous on purpose: a price list taken for a number costs one point, a missed number makes the mail untrue."""
+    return bool(soup.select('a[href^="tel:"], a[href*="wa.me/"], a[href*="whatsapp"], [itemprop="telephone"]')
+                or _ANY_NUMBER.search(text) or _PHONE.search(text) or sitecheck._PHONE.search(text))
+
+
 def _visible(soup: BeautifulSoup) -> str:
     for tag in soup(["script", "style", "noscript", "template"]):
         tag.decompose()
@@ -68,16 +88,18 @@ def _visible(soup: BeautifulSoup) -> str:
 
 
 def _shown(link) -> bool:
-    return not any(_HIDDEN_CLASS.search(" ".join(p.get("class") or [])) for p in [link, *link.parents] if p.name)
+    return not any(_HIDDEN_CLASS.search(" ".join(p.get("class") or [])) for p in [link, *link.parents]
+                   if p.name and p.name not in ("html", "body"))   # those carry settings, not what is hidden
 
 
-def _links(soup: BeautifulSoup, page: str) -> list[tuple[str, str]]:
-    """(text, address) of the links a visitor can see to the site's own pages."""
+def _links(soup: BeautifulSoup, page: str, *, hidden: bool = False) -> list[tuple[str, str]]:
+    """(text, address) of the links a visitor can see to the site's own pages; `hidden` adds the rest."""
     out = []
     for a in soup.find_all("a", href=True):
         text = re.sub(r"\s+", " ", a.get_text(" ")).strip()
         url = urldefrag(urljoin(page, a["href"].strip()))[0]
-        if len(text) >= 2 and url.startswith(("http://", "https://")) and _host(url) == _host(page) and _shown(a):
+        if (url.startswith(("http://", "https://")) and _host(url) == _host(page)
+                and (hidden or (len(text) >= 2 and _shown(a)))):
             out.append((text[:60], url))
     return out
 
@@ -168,16 +190,19 @@ async def look(url: str, *, year: int, problems: tuple[str, ...] | list[str] = (
             return seen
         seen.opened = True
 
-        base, facts, texts, links, phone = str(home.url), [], [], [], False
+        base, facts, texts, links, places, phone = str(home.url), [], [], [], [], False
         todo, read = [(base, home)], {urldefrag(base)[0], url}
+        seen_pages = {_key(base), _key(url)}   # read, or known not to be there
         while todo:
             page, response = todo.pop(0)
             soup = BeautifulSoup(response.text, "lxml")
             mobile = soup.find("meta", attrs={"name": re.compile("^viewport$", re.I)}) is not None
             live_year = "getFullYear" in response.text
-            phone = phone or bool(soup.select('a[href^="tel:"]'))
             own = _links(soup, page)
+            place = [u for t, u in _links(soup, page, hidden=True) if _about(_PLACES, t, u)]
+            places += place
             text = _visible(soup)
+            phone = phone or '"telephone"' in response.text or _has_phone(soup, text)
             texts.append(text)
             links += [(t, u, page) for t, u in own]
             facts += [f for f in _page_facts(text, page) if f.kind not in {x.kind for x in facts}]
@@ -190,8 +215,9 @@ async def look(url: str, *, year: int, problems: tuple[str, ...] | list[str] = (
                     facts.append(Fact("old_year", f"The bottom of your website still says {max(years)[0]}.",
                                       max(years)[1], page))
                 # one page per kind, the shortest address first: "/services" says more than "/services/tax/returns"
-                wanted = [min(match, key=len) for w in _PAGES
-                          if (match := [u for t, u in own if u not in read and w in (t + urlparse(u).path).lower()])]
+                wanted = [min(match, key=len) for w in _PLACES + _PAGES
+                          if (match := [u for t, u in own if u not in read and _about((w,), t, u)])]
+                wanted += place   # then every other branch or booking page
                 for u in dict.fromkeys(wanted):
                     if len(todo) + 1 >= MAX_PAGES:
                         break
@@ -202,12 +228,15 @@ async def look(url: str, *, year: int, problems: tuple[str, ...] | list[str] = (
                     if response is None:
                         continue
                     if response.status_code in (404, 410):
-                        name = next(t for t, v in own if v == u)
-                        facts.append(Fact("broken_link", f"The \"{name}\" link on your website opens a page that isn't "
-                                                         "there.", name, page))
+                        seen_pages.add(_key(u))
+                        if name := next((t for t, v in own if v == u), ""):
+                            facts.append(Fact("broken_link", f"The \"{name}\" link on your website opens a page that "
+                                                             "isn't there.", name, page))
                     elif response.status_code < 400 and "html" in response.headers.get("content-type", "html"):
+                        seen_pages.add(_key(u))
                         todo.append((str(response.url), response))
         everything = " ".join(texts)
+        all_places_read = all(_key(u) in seen_pages for u in places)
         seen.no_solicit = bool(sitecheck._NO_SOLICIT.search(everything))
         if not any(f.kind == "broken_link" for f in facts):
             facts += await _broken(client, robots, links, read)
@@ -216,9 +245,9 @@ async def look(url: str, *, year: int, problems: tuple[str, ...] | list[str] = (
             if secure is None or secure.status_code >= 500:
                 facts.append(Fact("no_https", "Browsers mark your website \"Not secure\" next to its address.",
                                   "Not secure", base))
-        if len(everything) >= ENOUGH_TEXT:
-            if not phone and not sitecheck._PHONE.search(everything) and not _PHONE.search(everything):
-                facts.append(Fact("no_phone", "I couldn't find a phone number anywhere on your website.", page=base))
+        if len(everything) >= ENOUGH_TEXT and all_places_read:
+            if not phone:
+                facts.append(Fact("no_phone", "I couldn't find a phone number on your website.", page=base))
             if not any(w in everything.lower() for w in sitecheck._local_words(area)):
                 facts.append(Fact("no_area", "Your website doesn't say which part of Bengaluru you're in.", page=base))
         if seconds > sitecheck.SLOW_SECONDS:
