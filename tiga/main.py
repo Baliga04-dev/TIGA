@@ -93,6 +93,12 @@ async def _analyst_loop() -> None:
                 logger.warning("Analyst: %s", error)
         except Exception:
             logger.exception("Analyst tick failed; will retry")
+        try:   # drafts Nera hasn't read yet: older ones, and any that failed when they were written
+            read = await services.get_nera().tick()
+            if read["error"]:
+                logger.warning("Nera: %s", read["error"])
+        except Exception:
+            logger.exception("Nera could not read the drafts; will retry")
 
 
 async def _routine_loop() -> None:

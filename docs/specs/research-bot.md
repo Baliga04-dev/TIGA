@@ -1,6 +1,6 @@
 # Spec: the R&D bot researches, proposes and learns
 
-Status: accepted (2026-10-26). Owner: Adithya. Replaces the numbers-only R&D bot.
+Status: accepted (2026-10-26), amended 2026-12-26 (reads Tiga's own code, tops up its list, one-click decisions). Owner: Adithya. Replaces the numbers-only R&D bot.
 
 ## Objective
 Every week, and whenever the owner asks, the R&D bot researches what would most improve Tiga and the owner's freelance business (websites, booking/ordering apps and photo editing for local shops in Bengaluru), and files a few ranked, evidence-backed proposals the owner can approve. It learns from what the owner approved and rejected before.
@@ -8,6 +8,7 @@ Every week, and whenever the owner asks, the R&D bot researches what would most 
 ## Inputs
 - Tiga's state: the outreach scorecard, the Analyst's prospect counts, the money summary, Claude usage, and the issue board (open, approved, done and rejected titles).
 - The owner's goals, constraints and research topics: the `## Goals`, `## Constraints` and `## Research topics` sections of `tiga/skills/rnd/SKILL.md` (editable on the Crew page).
+- What Tiga does today, read from its own checkout on every run (`rnd.system_map()`: the parts described in CLAUDE.md and the latest 30 commits), so it stops proposing what exists.
 - The web, through Claude's WebSearch and WebFetch tools only.
 
 ## Behaviour
@@ -17,7 +18,9 @@ Every week, and whenever the owner asks, the R&D bot researches what would most 
 4. Filing: each proposal becomes an issue (source `rnd`) whose body holds why, benefit, effort, first step and sources.
 5. Learning: the next run is told which earlier proposals the owner approved or finished and which were rejected, and to lean towards the former.
 6. The weekly report (numbers, proposals, sources) is always saved in the app and emailed when Gmail works; a missing Gmail never stops the bot.
-7. Limits: one automatic run per ISO week; at most 2 manual runs a day; AI calls logged as feature "research bot". With Claude unavailable it falls back to the number checks and says so.
+7. Decisions: the Crew page lists undecided suggestions first. One click approves or rejects; approving an `improvement` can start the Dev bot, approving an `idea` puts its first step on the owner's reminders for 10:00 the next day. The morning briefing says how many are waiting.
+8. Already built: the research answer may name board items Tiga plainly covers. They get a note on their card; only the owner closes them.
+9. Limits: one automatic run per ISO week, plus at most one a day when fewer than 3 suggestions are undecided; at most 2 manual runs a day; AI calls logged as feature "research bot". With Claude unavailable it falls back to the number checks and says so.
 
 ## Acceptance criteria
 - Parsing keeps only valid proposals (sourced, sized, de-duplicated, at most 5) from the model's JSON, and survives junk around it.
@@ -25,6 +28,7 @@ Every week, and whenever the owner asks, the R&D bot researches what would most 
 - Manual runs past the daily limit are refused with a clear message.
 - The research call can only use WebSearch and WebFetch, runs in an empty folder and strips API-key variables; tests never make a real call.
 - The Dev bot never picks an `idea` issue.
+- With 3 or more undecided suggestions there is no extra run; below that there is one the next day, never two in a day.
 - The Crew page shows the last research run, a Run research now button, and each proposal's sources as links.
 
 ## Out of scope

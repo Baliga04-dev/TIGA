@@ -126,4 +126,55 @@ describe('Crew', () => {
     expect(await screen.findByText(/needs GITHUB_REPOSITORY and GITHUB_TOKEN/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /let the dev bot build it/i })).toBeDisabled()
   })
+
+  describe('suggestions', () => {
+    const body = 'Why: owners skim.\nBenefit: more replies.\nEffort: S\nFirst step: List three shops.\nSources:\n- https://www.example.org/a'
+    const suggestion = (over = {}) => issue({ id: 30, kind: 'improvement', source: 'rnd', status: 'open', suggestion: true,
+      title: 'Follow up twice', body, occurrences: 1, ...over })
+    beforeEach(() => mock.get('/audit', { ok: true, items: [] }))
+
+    it('approves a change and starts the Dev bot in one click', async () => {
+      mock.get('/issues', { ok: true, items: [suggestion()] })
+      const moved = mock.record('/issues/30/transition', { ok: true, issue: suggestion({ status: 'approved' }) })
+      const built = mock.record('/dev/run', { ok: true, started: true })
+      renderApp('/crew')
+      expect(await screen.findByRole('heading', { name: 'Suggestions for you (1)' })).toBeInTheDocument()
+      expect(screen.getByText('more replies.')).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Open (0)' })).toBeInTheDocument()   // not listed twice
+      await userEvent.click(screen.getByRole('button', { name: /approve and build #30/i }))
+      expect(await screen.findByText(/Dev bot is building it/)).toBeInTheDocument()
+      expect(moved).toEqual([{ status: 'approved' }])
+      expect(built).toEqual([{ issue_id: 30 }])
+    })
+
+    it('never starts a build for an idea, and says where its first step went', async () => {
+      mock.get('/issues', { ok: true, items: [suggestion({ kind: 'idea' })] })
+      mock.record('/issues/30/transition', { ok: true, issue: suggestion({ kind: 'idea', status: 'approved' }) })
+      const built = mock.record('/dev/run', { ok: true, started: true })
+      renderApp('/crew')
+      await userEvent.click(await screen.findByRole('button', { name: /^approve #30/i }))
+      expect(await screen.findByText(/on your reminders for tomorrow at 10:00/)).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /approve and build/i })).not.toBeInTheDocument()
+      expect(built).toEqual([])
+    })
+
+    it('only approves when the Dev bot is busy, and passes on what looks built already', async () => {
+      mock.get('/issues', { ok: true, items: [suggestion({ dev_note: 'Looks already built: mailer.py' })] })
+      mock.get('/dev', { ok: true, busy: true, runs_today: 1, daily_limit: 2, auto: false, ready: true })
+      renderApp('/crew')
+      expect(await screen.findByText('Looks already built: mailer.py')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /approve and build/i })).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /^approve #30/i })).toBeEnabled()
+      expect(screen.getByRole('button', { name: /reject #30/i })).toBeEnabled()
+    })
+
+    it('lets you close an idea you carried out', async () => {
+      mock.get('/issues', { ok: true, items: [suggestion({ kind: 'idea', status: 'approved', suggestion: false })] })
+      const moved = mock.record('/issues/30/transition', { ok: true, issue: suggestion({ status: 'done' }) })
+      renderApp('/crew')
+      await userEvent.click(await screen.findByRole('button', { name: /i have done this #30/i }))
+      expect(moved).toEqual([{ status: 'done' }])
+      expect(screen.queryByRole('button', { name: /let the dev bot build it/i })).not.toBeInTheDocument()
+    })
+  })
 })

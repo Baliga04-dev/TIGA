@@ -23,7 +23,7 @@ DEAL_FLOW = {
 CLOSED_DEAL_STAGES = {"paid", "lost"}
 
 ISSUE_FLOW = {
-    "open": {"triaged", "rejected"},
+    "open": {"triaged", "approved", "rejected"},
     "triaged": {"approved", "rejected"},
     "approved": {"in_progress", "rejected"},
     "in_progress": {"pr_open", "approved"},
@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS outreach (
     status TEXT NOT NULL DEFAULT 'drafted', warnings TEXT NOT NULL DEFAULT '',
     last_error TEXT NOT NULL DEFAULT '', message_id TEXT NOT NULL DEFAULT '',
     thread_id TEXT NOT NULL DEFAULT '', followup_n INTEGER NOT NULL DEFAULT 0,
+    edited_by TEXT NOT NULL DEFAULT '', edit_note TEXT NOT NULL DEFAULT '',
     parent_id INTEGER, sent_at TEXT NOT NULL DEFAULT '', replied_at TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL, updated_at TEXT NOT NULL
 );
@@ -188,6 +189,10 @@ class Store:
             for name in ("pr_url", "dev_note"):   # databases created before the Dev bot
                 if name not in columns:
                     self._db.execute(f"ALTER TABLE issues ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
+            columns = {row["name"] for row in self._db.execute("PRAGMA table_info(outreach)")}
+            for name in ("edited_by", "edit_note"):   # databases created before Nera, the mail editor
+                if name not in columns:
+                    self._db.execute(f"ALTER TABLE outreach ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
             columns = {row["name"] for row in self._db.execute("PRAGMA table_info(prospects)")}
             for name in ("lat", "lon"):   # databases created before walk-in routes
                 if name not in columns:
@@ -244,10 +249,13 @@ class Store:
 
     def transition_issue(self, issue_id: int, status: str, *, actor: str) -> dict:
         with self._lock, self._db:
-            row = self._db.execute("SELECT status FROM issues WHERE id = ?", (issue_id,)).fetchone()
+            row = self._db.execute("SELECT status, kind FROM issues WHERE id = ?", (issue_id,)).fetchone()
             if row is None:
                 raise KeyError(f"no issue {issue_id}")
-            if status not in ISSUE_FLOW.get(row["status"], set()):
+            allowed = set(ISSUE_FLOW.get(row["status"], set()))
+            if row["kind"] == "idea" and row["status"] == "approved":
+                allowed.add("done")   # the owner carries out an idea: there is no code to build or test
+            if status not in allowed:
                 raise TransitionError(f"{row['status']} -> {status} is not allowed")
             self._db.execute("UPDATE issues SET status = ?, updated_at = ? WHERE id = ?", (status, _now(), issue_id))
             self._write_audit(actor, "issue.transition", "issue", str(issue_id), f"{row['status']} -> {status}")
@@ -296,6 +304,7 @@ class Store:
     _OUTREACH_FIELDS = {
         "company", "lead_url", "source_note", "region", "subject", "body", "status", "warnings",
         "last_error", "message_id", "thread_id", "followup_n", "parent_id", "sent_at", "replied_at",
+        "edited_by", "edit_note",
     }
 
     def add_outreach(self, email: str, subject: str, body: str, **fields) -> dict:
@@ -320,6 +329,27 @@ class Store:
                 raise KeyError(f"no outreach {outreach_id}")
             if "status" in fields:
                 self._write_audit(actor, "outreach.status", "outreach", str(outreach_id), fields["status"])
+        return self.get_outreach(outreach_id)
+
+    def edit_draft(self, row: dict, *, by: str, note: str, subject: str = "", body: str = "", warning: str = "") -> bool:
+        """New words for a draft someone read as `row`. False, and nothing changes, if it was approved, rejected or
+        edited in the meantime: writing takes a while, and the owner's own decision always wins."""
+        with self._lock, self._db:
+            warnings = "; ".join(w for w in (row["warnings"], warning) if w)
+            cur = self._db.execute(
+                "UPDATE outreach SET subject = ?, body = ?, warnings = ?, edited_by = ?, edit_note = ?, updated_at = ?"
+                " WHERE id = ? AND status = 'drafted' AND subject = ? AND body = ? AND edited_by = ?",
+                (subject or row["subject"], body or row["body"], warnings, by, note[:1000], _now(),
+                 row["id"], row["subject"], row["body"], row["edited_by"]))
+            if cur.rowcount:
+                self._write_audit(by, "outreach.edit", "outreach", str(row["id"]), "rewritten" if body else "read")
+            return cur.rowcount == 1
+
+    def readdress_outreach(self, outreach_id: int, email: str, *, source_note: str, warnings: str, actor: str) -> dict:
+        with self._lock, self._db:
+            self._db.execute("UPDATE outreach SET email = ?, source_note = ?, warnings = ?, updated_at = ? WHERE id = ?",
+                             (email.strip().lower(), source_note, warnings, _now(), outreach_id))
+            self._write_audit(actor, "outreach.readdress", "outreach", str(outreach_id), "address changed")
         return self.get_outreach(outreach_id)
 
     def get_outreach(self, outreach_id: int) -> dict:
@@ -398,6 +428,12 @@ class Store:
         with self._lock:
             rows = self._db.execute(sql + " ORDER BY score DESC, id LIMIT ?", [*args, limit])
             return [self._decode_prospect(r) for r in rows]
+
+    def prospects_by_outreach(self) -> dict[int, dict]:
+        """outreach id -> the prospect it was drafted for."""
+        with self._lock:
+            rows = self._db.execute("SELECT * FROM prospects WHERE outreach_id IS NOT NULL")
+            return {r["outreach_id"]: self._decode_prospect(r) for r in rows}
 
     def prospect_counts(self) -> dict[str, int]:
         with self._lock:

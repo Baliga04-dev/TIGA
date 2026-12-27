@@ -50,6 +50,7 @@ class AutoDraftIn(_In):
 class DraftEditIn(_In):
     subject: str | None = Field(default=None, min_length=1, max_length=200)
     body: str | None = Field(default=None, min_length=1, max_length=5000)
+    email: str | None = Field(default=None, min_length=3, max_length=254)
 
 
 class SuppressIn(_In):
@@ -138,9 +139,26 @@ def edit_draft(outreach_id: int, body: DraftEditIn) -> dict:
         if row["status"] != "drafted":
             raise MailerError(f"a {row['status']} mail can't be edited; only drafts can")
         changes = body.model_dump(exclude_none=True)
-        return {"ok": True, "draft": services.get_store().update_outreach(outreach_id, actor="user", **changes)}
+        email = changes.pop("email", None)
+        if email is not None:
+            row = services.get_mailer().readdress(outreach_id, email)
+        if changes:   # the owner's own words: Nera leaves this mail alone from now on
+            row = services.get_store().update_outreach(outreach_id, actor="user", edited_by="owner", edit_note="", **changes)
+        return {"ok": True, "draft": row}
 
     return _guard(edit)
+
+
+@router.get("/nera")
+def nera_status() -> dict:
+    """How many drafts Nera, the mail editor, still has to read."""
+    return {"ok": True, "waiting": services.get_nera().waiting()}
+
+
+@router.post("/nera/run")
+async def nera_run() -> dict:
+    """Read the next few drafts now. Only rewrites words: nothing is approved or sent."""
+    return {"ok": True, **await services.get_nera().tick()}
 
 
 @router.post("/outreach/{outreach_id}/approve")

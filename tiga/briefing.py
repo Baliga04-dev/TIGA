@@ -12,6 +12,7 @@ from typing import Awaitable, Callable
 import httpx
 
 import deals
+import rnd
 from mailer import Mailer
 from store import Store
 
@@ -55,6 +56,10 @@ async def build(store: Store, mailer: Mailer, now: datetime,
     if quiet:
         items.append({"text": f"{len(quiet)} prospect{'s' if len(quiet) != 1 else ''} quiet for 4+ days: follow-ups due",
                       "link": "/outreach"})
+    ideas = len(rnd.undecided(store.list_issues()))
+    if ideas:
+        items.append({"text": f"{ideas} suggestion{'s' if ideas != 1 else ''} from the research bot to say yes or no to",
+                      "link": "/crew"})
     if money["advance_due"] or money["balance_due"]:
         items.append({"text": f"Rs {money['advance_due'] + money['balance_due']:,} to collect", "link": "/pipeline"})
     if needs_contact:

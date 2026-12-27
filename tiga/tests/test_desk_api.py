@@ -31,6 +31,17 @@ def test_issue_board_and_user_decisions(client):
     assert client.post("/api/issues/999/transition", json={"status": "approved"}).json()["ok"] is False
 
 
+def test_one_yes_approves_and_an_ideas_first_step_becomes_a_reminder(client):
+    store = services.get_store()
+    idea = store.open_issue("idea", "Run a founding client pilot", dedupe_key="rnd:pilot", source="rnd",
+                            body="Why: proof\nBenefit: a case study\nEffort: S\nFirst step: List three shops you know.\nSources:\n- https://e.org")
+    change = store.open_issue("improvement", "Faster inbox", dedupe_key="rnd:inbox", source="rnd")
+    yes = lambda i, to: client.post(f"/api/issues/{i['id']}/transition", json={"status": to}).json()   # noqa: E731
+    assert yes(idea, "approved")["issue"]["status"] == "approved" and yes(change, "approved")["ok"]
+    assert [r["text"] for r in store.list_reminders()] == ["Run a founding client pilot. First step: List three shops you know."]
+    assert yes(idea, "done")["ok"] and yes(change, "done")["ok"] is False   # a change still goes through a build and tests
+
+
 def test_audit_trail_records_the_users_decision(client):
     store = services.get_store()
     issue = store.open_issue("bug", "x", dedupe_key="k", source="tester")

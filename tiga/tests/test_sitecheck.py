@@ -80,3 +80,8 @@ def test_a_mailto_link_with_a_stray_space_still_gives_a_clean_address():
 
     html = '<a href="mailto:%20principal@rcis.in">write</a>'
     assert sitecheck._emails(html, BeautifulSoup(html, "lxml"), "p") == [("principal@rcis.in", "p")]
+
+
+def test_the_bengaluru_office_comes_before_other_cities():
+    found = [("info-delhi@firm.in", "p"), ("info@firm.in", "p"), ("info-blore@firm.in", "p")]
+    assert [e for e, _ in sitecheck._nearest_first(found)] == ["info-blore@firm.in", "info@firm.in", "info-delhi@firm.in"]

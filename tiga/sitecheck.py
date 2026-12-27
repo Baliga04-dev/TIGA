@@ -23,6 +23,9 @@ _JUNK_SUFFIX = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp")
 _YEAR = re.compile(r"(?:©|&copy;|\(c\)|copyright)\s*(?:\d{4}\s*[-–]\s*)?((?:19|20)\d{2})", re.I)
 _PHONE = re.compile(r"(?:\+91[\s-]?)?(?:\b0?80[\s-]?\d{4}[\s-]?\d{4}\b|\b[6-9]\d{4}[\s-]?\d{5}\b)")
 _CITY = ("bengaluru", "bangalore")
+_HERE = re.compile(r"bengaluru|bangalore|blore|(?:^|[._-])b(?:lr|ng)(?:$|[._-])")
+_ELSEWHERE = re.compile(r"delhi|mumbai|chennai|hyderabad|pune|kolkata|kochi|cochin|mysore|mysuru|mangalore|gurgaon|noida|"
+                        r"ahmedabad|jaipur|goa(?:$|[._-])|dubai|singapore|london")
 _NO_SOLICIT = re.compile(r"no solicitation|no unsolicited|do not (?:email|contact) (?:us )?for (?:marketing|sales)", re.I)
 
 
@@ -101,6 +104,14 @@ def _emails(html: str, soup: BeautifulSoup, page: str) -> list[tuple[str, str]]:
     return out
 
 
+def _nearest_first(emails: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """A firm with offices in several cities is written to at its Bengaluru one ("info-blore@" before "info-delhi@")."""
+    def rank(email: str) -> int:
+        name = email.partition("@")[0]
+        return 0 if _HERE.search(name) else 2 if _ELSEWHERE.search(name) else 1
+    return sorted(emails, key=lambda e: rank(e[0]))
+
+
 async def _robots(client: httpx.AsyncClient, origin: str) -> RobotFileParser:
     parser = RobotFileParser()
     try:
@@ -157,4 +168,5 @@ async def inspect(url: str, *, year: int, area: str = "") -> SiteReport:
                     report.emails = [e for e in _emails(response.text, page_soup, page) if e[0] not in known] + report.emails
                 except httpx.HTTPError:
                     pass
+    report.emails = _nearest_first(report.emails)
     return report

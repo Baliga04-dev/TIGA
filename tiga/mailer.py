@@ -68,6 +68,27 @@ class Mailer:
     def get(self, outreach_id: int) -> dict:
         return self.store.get_outreach(outreach_id)
 
+    def readdress(self, outreach_id: int, email: str) -> dict:
+        """The owner sends a draft to a better address (another branch, a name instead of info@)."""
+        row, email = self.get(outreach_id), email.strip().lower()
+        if row["status"] != "drafted":
+            raise MailerError(f"a {row['status']} mail can't be sent to someone else; only drafts can")
+        if row["parent_id"]:
+            raise MailerError("this mail belongs to a conversation, so its address can't be changed")
+        if email == row["email"]:
+            return row
+        if not _ADDRESS.fullmatch(email):
+            raise MailerError(f"{email or 'an empty address'} is not an email address")
+        if self.store.is_suppressed(email):
+            raise MailerError(f"{email} is suppressed")
+        if self.store.list_outreach(email=email):
+            raise MailerError(f"{email} already has a mail on the Outreach page")
+        kept = [w for w in row["warnings"].split("; ") if w and w not in (UNCONFIRMED, BIG_COMPANY)]
+        if places.looks_like_big_company(row["company"], email):
+            kept.append(BIG_COMPANY)
+        return self.store.readdress_outreach(outreach_id, email, actor="user", warnings="; ".join(kept),
+                                             source_note=f"changed by you (was {row['email']}, {row['source_note']})"[:300])
+
     def approve(self, outreach_id: int) -> dict:
         row = self.get(outreach_id)
         if row["status"] != "drafted":

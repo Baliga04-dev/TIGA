@@ -126,11 +126,46 @@ def test_manual_runs_are_limited_per_day():
 def test_weekly_runs_once_per_week_and_never_needs_gmail():
     store = Store(":memory:")
     first = rnd.run_weekly(store, CARD, Sink(ok=False), "", date(2026, 10, 26), context=CONTEXT, guide="",
-                           research=research_returning(proposal()))
+                           research=research_returning(proposal(), proposal("Print walk-in cards"),
+                                                       proposal("Ask for reviews in person", kind="idea")))
     again = rnd.run_weekly(store, CARD, Sink(ok=False), "", date(2026, 10, 28), context=CONTEXT, guide="",
                            research=research_returning(proposal()))
     assert first["ok"] and again.get("skipped")
     assert store.list_reports("weekly") and any(i["source"] == "rnd" for i in store.list_issues())
+
+
+def test_clearing_the_list_brings_new_ideas_the_next_day_but_only_once_a_day():
+    store = Store(":memory:")
+    three = research_returning(proposal(), proposal("Print walk-in cards"), proposal("Ask for reviews in person", kind="idea"))
+    go = lambda day, research: rnd.run_weekly(store, CARD, Sink(), "", date(2026, 10, day), context=CONTEXT, guide="",   # noqa: E731
+                                              research=research)
+    go(26, three)
+    assert "3 suggestions" in go(27, research_returning(proposal("Too early")))["skipped"]
+    store.transition_issue(rnd.undecided(store.list_issues())[0]["id"], "rejected", actor="user")
+    fresh = research_returning(proposal("A new idea after your no"))
+    assert go(28, fresh)["researched"] == 1 and "Add a demo-site link" in fresh.calls[0][1].split("rejected")[1]
+    store.transition_issue(rnd.undecided(store.list_issues())[0]["id"], "approved", actor="user")
+    assert go(28, research_returning(proposal("Second time today"))).get("skipped")
+    assert go(29, None).get("skipped")   # no Claude, no top-up
+
+
+def test_the_bot_is_shown_what_tiga_is_today():
+    text = rnd.system_map()
+    assert "mailer.py" in text and "rnd.py" in text and "## Gotchas" not in text
+    _, prompt = rnd.build_prompt(CONTEXT, "", [{"id": 7, "title": "Pause on bounces", "status": "open", "source": "rnd"}], text)
+    assert "<tiga>" in prompt and "- #7 Pause on bounces" in prompt
+
+
+def test_an_idea_tiga_already_has_is_marked_but_never_closed_by_the_bot():
+    store = Store(":memory:")
+    mine = store.open_issue("improvement", "Pause sending on bounces", dedupe_key="rnd:pause", source="rnd")
+    other = store.open_issue("bug", "Tests fail", dedupe_key="tester:x", source="tester")
+    text = json.dumps({"proposals": [], "notes": "n", "built": [{"id": f"#{mine['id']}", "where": "mailer.py pauses after 2 bounces"},
+                                                              {"id": other["id"], "where": "nope"}, {"id": 999, "where": "x"}, "junk"]})
+    out = rnd.run(store, context=CONTEXT, guide="", research=lambda s, p: text, send=Sink(), to="", today=date(2026, 10, 26), manual=True)
+    assert out["ok"]
+    assert store.get_issue(mine["id"])["dev_note"] == "Looks already built: mailer.py pauses after 2 bounces"
+    assert store.get_issue(mine["id"])["status"] == "open" and store.get_issue(other["id"])["dev_note"] == ""
 
 
 def test_without_claude_it_still_runs_the_number_checks_and_says_why():

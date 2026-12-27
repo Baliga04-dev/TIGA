@@ -209,6 +209,10 @@ export interface OutreachItem {
   last_error: string;
   thread_id: string;
   followup_n: number;
+  /** Who last wrote the words: '' (nobody has read it yet), 'nera' (the mail editor) or 'owner'. */
+  edited_by?: '' | 'nera' | 'owner';
+  /** What Nera saw on their website, or why it left the words alone. */
+  edit_note?: string;
   /** The mail this one answers or follows up; with followup_n 0 it is an answer to their reply. */
   parent_id?: number | null;
   sent_at: string;
@@ -284,11 +288,14 @@ export interface Issue {
   updated_at: string;
   pr_url?: string;
   dev_note?: string;
+  /** A research bot proposal still waiting for a yes or no. */
+  suggestion?: boolean;
 }
 
 export interface RndStatus {
   ok: true;
   last_run: string;
+  undecided: number;
   manual_left: number;
   manual_limit: number;
   latest: { kind: string; report_date: string; subject: string; body: string; created_at: string } | null;

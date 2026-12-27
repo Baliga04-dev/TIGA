@@ -1,9 +1,11 @@
 """Routes behind the desk pages: report archive/preview/run-now, issue board, audit trail."""
 import datetime
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, BackgroundTasks
 from pydantic import BaseModel
 
+import config
 import deals
 import devbot
 import jobs
@@ -47,15 +49,24 @@ async def run_daily_now() -> dict:
 
 @router.get("/issues")
 def list_issues(status: str = "") -> dict:
-    return {"ok": True, "items": services.get_store().list_issues(status or None)}
+    items = services.get_store().list_issues(status or None)
+    waiting = {i["id"] for i in rnd.undecided(items)}
+    return {"ok": True, "items": [{**i, "suggestion": i["id"] in waiting} for i in items]}
 
 
 @router.post("/issues/{issue_id}/transition")
 def transition_issue(issue_id: int, body: TransitionIn) -> dict:
+    store = services.get_store()
     try:
-        return {"ok": True, "issue": services.get_store().transition_issue(issue_id, body.status, actor="user")}
+        issue = store.transition_issue(issue_id, body.status, actor="user")
     except (TransitionError, KeyError) as exc:
         return {"ok": False, "error": str(exc).strip("'\"")}
+    if issue["kind"] == "idea" and body.status == "approved":   # no bot does an idea: its first step goes on your list
+        step = rnd.first_step(issue["body"])
+        tomorrow = datetime.datetime.now(ZoneInfo(config.TIMEZONE)).replace(hour=10, minute=0, second=0, microsecond=0)
+        store.add_reminder(f"{issue['title']}" + (f". First step: {step}" if step else ""),
+                           (tomorrow + datetime.timedelta(days=1)).isoformat())
+    return {"ok": True, "issue": issue}
 
 
 class DevRunIn(BaseModel):
@@ -114,7 +125,8 @@ async def run_rnd_now() -> dict:
     today = datetime.date.today()
     return await asyncio.to_thread(
         lambda: rnd.run(services.get_store(), context=jobs.rnd_context(today), guide=jobs.rnd_guide(),
-                        research=rnd.default_research(), send=send, to=to, today=today, manual=True))
+                        research=rnd.default_research(), send=send, to=to, today=today, manual=True,
+                        system=rnd.system_map()))
 
 
 @router.get("/rnd/status")

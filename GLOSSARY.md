@@ -5,6 +5,8 @@ Words used in Tiga's code, UI and docs. Use these names; don't invent synonyms.
 - **Prospect**: a business the Analyst found (OpenStreetMap listing or news item) that might buy websites, apps or photo editing. Lives in `prospects`; statuses new, checked, ready, needs_contact, no_contact, disqualified, drafted, skipped.
 - **Lead**: a scored news or forum item from `leads.py`. A lead becomes a Prospect when the Analyst stores it.
 - **Draft**: an email in the approval inbox (`outreach` table, status `drafted`). Nothing is sent until the owner approves it; then `Mailer.send_next` sends it within limits.
+- **Nera**: the mail editor. Reads a Draft against the shop's own website and rewrites it short and direct; never approves or sends.
+- **Suggestion**: an R&D bot proposal the owner has not said yes or no to yet (an `improvement` for the Dev bot or an `idea` for the owner).
 - **Suppression**: an address or domain that must never be emailed again (STOP, unsubscribe, decline, bounce). Permanent.
 - **Deal**: a Prospect or reply that has turned into a possible paid job; moves interested -> call_booked -> proposal_sent -> won/lost -> in_progress -> delivered -> paid.
 - **Proposal**: the one-page scope, price, timeline and 50% advance terms sent to a Deal.

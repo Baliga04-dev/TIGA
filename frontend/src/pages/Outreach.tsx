@@ -39,8 +39,13 @@ function ScorecardStrip({ card }: { card: Scorecard }) {
 function DraftRow({ item, onChanged, onError }: { item: OutreachItem; onChanged: () => void; onError: (m: string) => void }) {
   const [subject, setSubject] = useState(item.subject);
   const [body, setBody] = useState(item.body);
+  const [email, setEmail] = useState(item.email);
   const [busy, setBusy] = useState(false);
-  const dirty = subject !== item.subject || body !== item.body;
+  const dirty = subject !== item.subject || body !== item.body || email !== item.email;
+  // only what changed: a new address alone leaves the words to Nera
+  const changes = {
+    ...(subject !== item.subject && { subject }), ...(body !== item.body && { body }), ...(email !== item.email && { email }),
+  };
 
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -63,7 +68,13 @@ function DraftRow({ item, onChanged, onError }: { item: OutreachItem; onChanged:
         {item.parent_id && item.followup_n === 0 && <span className="badge badge-green">answer to their reply</span>}
         {item.warnings && <span className="badge badge-red">{item.warnings}</span>}
       </div>
+      {item.edited_by === 'nera' && item.edit_note && <p className="mb-2 break-words text-sm text-ink-2">{item.edit_note}</p>}
       {item.source_note && <p className="mb-2 text-xs text-ink-3">Address found via: {item.source_note}</p>}
+      {!item.parent_id && (
+        <Field label={`Send to (${item.company || item.email})`}>
+          {(id) => <input id={id} type="email" className="input mb-2" value={email} onChange={(e) => setEmail(e.target.value)} />}
+        </Field>
+      )}
       <Field label={`Subject for ${item.email}`}>
         {(id) => <input id={id} className="input mb-2" value={subject} onChange={(e) => setSubject(e.target.value)} />}
       </Field>
@@ -73,7 +84,7 @@ function DraftRow({ item, onChanged, onError }: { item: OutreachItem; onChanged:
       <p className="mt-1 text-xs text-ink-3">A postal address and a STOP line are added automatically when it is sent.</p>
       <div className="mt-3 flex flex-wrap gap-2">
         {dirty && (
-          <button className="btn btn-secondary btn-sm" disabled={busy} onClick={() => act(() => api.editDraft(item.id, { subject, body }))}>
+          <button className="btn btn-secondary btn-sm" disabled={busy} onClick={() => act(() => api.editDraft(item.id, changes))}>
             Save changes
           </button>
         )}
@@ -100,6 +111,7 @@ export function Outreach() {
   const [batches, setBatches] = useState<Batch[]>([]);
   const [niche, setNiche] = useState<string | null>(null);
   const [connector, setConnector] = useState<{ enabled: boolean; halted: string } | null>(null);
+  const [unread, setUnread] = useState(0);
 
   const refresh = useCallback(async () => {
     try {
@@ -111,6 +123,7 @@ export function Outreach() {
       setBatches(groups.items);
       setConnector(relay);
       setLoadError(null);
+      api.neraStatus().then((n) => setUnread(n.waiting)).catch(() => setUnread(0));
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : 'Failed to load outreach');
     }
@@ -153,6 +166,12 @@ export function Outreach() {
     const { drafts } = await api.draftFollowups();
     await refresh();
     setToast(drafts.length ? `${drafts.length} follow-up draft${drafts.length === 1 ? '' : 's'} ready to review` : 'No follow-ups due');
+  });
+
+  const nera = useAction(async () => {
+    const { read, waiting, error } = await api.runNera();
+    await refresh();
+    setToast(error ? `Nera read ${read} and stopped: ${error}` : `Nera read ${read} draft${read === 1 ? '' : 's'}, ${waiting} to go.`);
   });
 
   const startDraftFrom = (lead: FoundLead) => {
@@ -271,6 +290,19 @@ export function Outreach() {
             }
           >
             {followups.error && <Notice>{followups.error}</Notice>}
+            {unread > 0 && (
+              <div className="mb-4">
+                <Notice tone="info" action={
+                  <button className="btn btn-secondary btn-sm shrink-0" onClick={() => nera.run()} disabled={nera.pending}>
+                    {nera.pending ? 'Reading… (a few minutes)' : 'Read the next 8 now'}
+                  </button>
+                }>
+                  Nera, the mail editor, still has {unread} draft{unread === 1 ? '' : 's'} to check against the shop's website and
+                  rewrite. It works through them by itself. It never approves or sends.
+                </Notice>
+              </div>
+            )}
+            {nera.error && <div className="mb-4"><Notice>{nera.error}</Notice></div>}
             <Batches batches={batches} selected={niche} onSelect={setNiche}
               onDone={(m) => { setActionError(null); setToast(m); refresh(); }} onError={setActionError} />
             {shownDrafts.length === 0 ? (
@@ -278,7 +310,7 @@ export function Outreach() {
             ) : (
               <ul className="space-y-4">
                 {shownDrafts.map((d) => (
-                  <DraftRow key={`${d.id}-${d.subject}-${d.body}`} item={d} onChanged={() => { setActionError(null); refresh(); }} onError={setActionError} />
+                  <DraftRow key={`${d.id}-${d.email}-${d.subject}-${d.body}`} item={d} onChanged={() => { setActionError(null); refresh(); }} onError={setActionError} />
                 ))}
               </ul>
             )}

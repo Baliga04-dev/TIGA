@@ -71,5 +71,5 @@ def test_claude_chat_and_drafts_are_labelled_by_agent(client, monkeypatch):
     monkeypatch.setattr(claude_cli, "complete_meta", fake_meta('{"reply": "Hi."}'))
     client.post("/api/chat", json={"text": "hello"})
     monkeypatch.setattr(claude_cli, "complete_meta", fake_meta('{"subject": "A quick idea", "body": "' + "word " * 60 + '"}'))
-    services.write_draft({"company": "Sri Bakery", "problems": ["no_https"]})
+    services.write_draft({"company": "Sri Bakery", "signals": ["launch"], "title": "Sri Bakery opens"})
     assert [c["feature"] for c in services.get_store().list_ai_calls()] == ["email writer", "chat"]
