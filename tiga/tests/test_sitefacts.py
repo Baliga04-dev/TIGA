@@ -88,6 +88,47 @@ def test_a_phone_number_on_the_contact_page_counts(http):
     assert kinds(look(http, page("Bengaluru <a href='/contact'>Contact</a>"))) == []
 
 
+@pytest.mark.parametrize("number", ["0120 411 6613", "+91\xa09311127741", "(080) 2555 0000", "98450-12345", "+91 - 98450 12345"])
+def test_a_phone_number_counts_however_it_is_written(http, number):
+    http.add("/contact", text=page(number), headers=HTML)
+    assert kinds(look(http, page("Bengaluru <a href='/contact'>Contact</a>"))) == []
+
+
+@pytest.mark.parametrize("link", ["<a href='https://wa.me/919845012345'>Chat</a>", "<span itemprop='telephone'></span>",
+                                  "<script type='application/ld+json'>{\"telephone\": \"x\"}</script>"])
+def test_a_whatsapp_link_or_marked_up_number_is_a_phone_number(http, link):
+    assert kinds(look(http, page("Bengaluru " + link))) == []
+
+
+def test_the_locations_page_is_read_before_anything_is_called_missing(http):
+    http.add("/locations", text=page("Indiranagar, Bengaluru. +91 9311127741"), headers=HTML)
+    assert kinds(look(http, page("<a href='/locations'>Locations</a>"))) == []
+
+
+@pytest.mark.parametrize("html", ["<div class='menu hidden'><a href='/contact'>Contact</a></div>", "<a href='/contact'>Contact</a>",
+                                  "<a href='/contact'><i class='icon'></i></a>"])
+def test_a_contact_page_counts_even_when_its_link_looks_hidden(http, html):
+    http.add("/contact", text=page("Bengaluru +91 9008472111"), headers=HTML)
+    assert kinds(look(http, page(html).replace("<html>", "<html class='submenu-hidden'>"))) == []
+
+
+def test_nothing_is_called_missing_while_a_branch_page_is_unread(http):
+    for n in range(12):
+        http.add(f"/branch-{n}", text=page(), headers=HTML)
+    assert kinds(look(http, page("".join(f"<a href='/branch-{n}'>Branch {n}</a>" for n in range(12))))) == []
+
+
+def test_nothing_is_called_missing_when_the_contact_page_would_not_open(http):
+    http.add("/contact", text="busy", status=503)
+    assert kinds(look(http, page("<a href='/contact'>Contact</a>"))) == []
+
+
+def test_missing_is_said_when_every_place_page_was_read(http):
+    http.add("/contact", text=page("Write to us. © 2024-2026"), headers=HTML)
+    seen = look(http, page("<a href='/contact'>Contact</a> <a href='https://www.shop.example/contact/'>Contact us</a>"))
+    assert kinds(seen) == ["no_phone", "no_area"]
+
+
 def test_nothing_is_said_to_be_missing_from_a_page_drawn_by_scripts(http):
     seen = look(http, f"<html><head>{HEAD}</head><body><div id=root></div></body></html>")
     assert seen.opened and seen.facts == []
