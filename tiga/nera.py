@@ -21,6 +21,7 @@ import re
 from typing import Awaitable, Callable
 
 import drafter
+import floor
 from sitefacts import Fact, Look
 from store import Store
 
@@ -146,14 +147,20 @@ class Nera:
 
     # --- one draft -----------------------------------------------------------------------------------------
     async def _read(self, row: dict, prospect: dict) -> str:
-        facts, note, warning = await self._facts(row, prospect)
-        if not facts:
-            self.store.edit_draft(row, note=note, by=NAME, warning=warning)
+        shop = floor.short(row["company"])
+        with floor.at_desk(self.store, NAME, f"Reading {shop}'s website" if prospect["website"]
+                           else f"Reading the mail to {shop}") as shift:
+            facts, note, warning = await self._facts(row, prospect)
+            if not facts:
+                self.store.edit_draft(row, note=note, by=NAME, warning=warning)
+                shift.did(f"Read the mail to {shop} and left the words alone")
+                return note
+            shift.now(f"Rewriting the mail to {shop}")
+            text = await self._write(row, prospect, facts)
+            note = "Nera saw: " + " ".join(f.say for f in facts[:3])
+            self.store.edit_draft(row, note=note, by=NAME, subject=text["subject"], body=self._whole(row, text["body"], facts))
+            shift.did(f"Rewrote the mail to {shop}")
             return note
-        text = await self._write(row, prospect, facts)
-        note = "Nera saw: " + " ".join(f.say for f in facts[:3])
-        self.store.edit_draft(row, note=note, by=NAME, subject=text["subject"], body=self._whole(row, text["body"], facts))
-        return note
 
     async def _facts(self, row: dict, prospect: dict) -> tuple[list[Fact], str, str]:
         """(what may be said, or else a note and a warning for the owner)."""

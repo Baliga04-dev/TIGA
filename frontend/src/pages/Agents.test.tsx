@@ -34,16 +34,11 @@ beforeEach(() => mockMountCalls())
 async function open() {
   const user = userEvent.setup()
   renderApp('/agents')
-  await screen.findByRole('heading', { name: /manager/i })
+  await screen.findByRole('heading', { name: /varadi/i })
   return user
 }
 
 describe('Agents', () => {
-  it('shows the three agents', async () => {
-    await open()
-    expect(screen.getByRole('heading', { name: /manager/i })).toBeInTheDocument()
-  })
-
   it('explains when agent status cannot be loaded', async () => {
     mock.get('/agents/status', { detail: 'git is broken' }, 500)
     renderApp('/agents')

@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Callable
 from zoneinfo import ZoneInfo
 
+import floor
 import places
 from drafter import DEMO_LINE, last_note
 from store import Store
@@ -223,7 +224,15 @@ class Mailer:
         if not due:
             return None
         thread = {"reply_thread_id": due["reply_thread_id"]} if due["reply_thread_id"] else {}
-        return self.record_send(due["id"], self.sender(due["to"], due["subject"], due["body"], **thread), now=now)
+        shop = floor.short(self.get(due["id"])["company"])
+        with floor.at_desk(self.store, "mailer", f"Sending the mail to {shop}") as shift:
+            result = self.sender(due["to"], due["subject"], due["body"], **thread)
+            sent = self.record_send(due["id"], result, now=now)
+            if sent:
+                shift.did(f"Sent the mail to {shop}")
+            else:
+                shift.failed(f"Couldn't send the mail to {shop}: {result.get('error', 'send failed')}")
+        return sent
 
     def next_due(self, *, now: datetime | None = None) -> dict | None:
         """The one approved mail every limit allows right now, footer added, or None. Sends nothing.
@@ -275,6 +284,15 @@ class Mailer:
     def check_replies(self, fetch_thread: Callable[[str], list[dict]], *, now: datetime | None = None,
                       own_address: str = "") -> int:
         """Classify the first real reply on every sent thread; returns how many changed."""
+        waiting = floor.count(len(self.store.list_outreach("sent")), "mail")
+        if waiting.startswith("0 "):
+            return 0
+        with floor.at_desk(self.store, "mailer", f"Looking for replies to {waiting}") as shift:
+            changed = self._read_replies(fetch_thread, now, own_address)
+            shift.did(f"Looked for replies to {waiting}: " + (f"{changed} came back" if changed else "nothing new"))
+        return changed
+
+    def _read_replies(self, fetch_thread: Callable[[str], list[dict]], now: datetime | None, own_address: str) -> int:
         now, changed = now or datetime.now(timezone.utc), 0
         for row in self.store.list_outreach("sent"):
             if self.get(row["id"])["status"] != "sent":
@@ -340,8 +358,17 @@ class Mailer:
 
     def due_followups(self, *, now: datetime | None = None) -> list[dict]:
         """Draft (never send) one short last note for quiet prospects, after FOLLOWUP_AFTER."""
+        due = self.followups_due(now=now)
+        if not due:
+            return []
+        with floor.at_desk(self.store, "writer", f"Writing {floor.count(len(due), 'follow-up')}") as shift:
+            created = self._write_followups(due)
+            shift.did(f"Wrote {floor.count(len(created), 'follow-up')}")
+        return created
+
+    def _write_followups(self, due: list[dict]) -> list[dict]:
         created = []
-        for row in self.followups_due(now=now):
+        for row in due:
             body = last_note(row["company"], self.sender_name)
             subject = row["subject"] if row["subject"].lower().startswith("re:") else f"Re: {row['subject']}"
             try:

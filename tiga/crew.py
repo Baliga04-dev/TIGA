@@ -13,6 +13,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import floor
+import services
+
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -64,11 +67,17 @@ def _dev_report() -> dict[str, Any]:
 
 
 async def _tester_report() -> dict[str, Any]:
-    checks = [await asyncio.to_thread(_run_backend_check)]
-    suite = await asyncio.to_thread(_run_test_suite)
-    if suite:
-        checks.append(suite)
-    ok = all(check["ok"] for check in checks)
+    with floor.at_desk(services.get_store(), "tester", "Checking that Tiga starts") as shift:
+        checks = [await asyncio.to_thread(_run_backend_check)]
+        shift.now("Running all of Tiga's backend tests")
+        suite = await asyncio.to_thread(_run_test_suite)
+        if suite:
+            checks.append(suite)
+        ok = all(check["ok"] for check in checks)
+        if ok:
+            shift.did(f"Ran the tests: {suite['detail']}" if suite else "Checked that Tiga starts, and it does")
+        else:
+            shift.failed("Tests failed: " + "; ".join(check["detail"] for check in checks if not check["ok"]))
     return {
         "agent": "tester",
         "ok": ok,
@@ -93,7 +102,7 @@ def _run_test_suite() -> dict[str, Any] | None:
         return None
     try:
         proc = subprocess.run(
-            [sys.executable, "-m", "pytest", "-q", "-x", "--no-header"],
+            [sys.executable, "-m", "pytest", "-q", "-x", "--no-header", "--color=no"],
             cwd=backend_dir,
             capture_output=True,
             text=True,

@@ -4,6 +4,7 @@ import { useEmailSummary, useStatus } from '../hooks/useApi';
 import { PageHeader, Card, Notice } from '../components/ui';
 import { ConnectorInboxNote } from '../components/ConnectorInboxNote';
 import { DeskSummary } from '../components/DeskSummary';
+import { FloorStrip } from '../components/FloorStrip';
 import { RemindersNotes, TodayPanel } from '../components/TodayPanel';
 import { Routines } from '../components/Routines';
 import { cn, formatRelativeTime, isGmailSetupError } from '../lib/utils';
@@ -41,6 +42,7 @@ export function Dashboard() {
       />
 
       <TodayPanel />
+      <FloorStrip />
       <div className="mb-12 grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
         <div className="space-y-6">
           <RemindersNotes />

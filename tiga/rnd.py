@@ -23,6 +23,7 @@ import subprocess
 from datetime import date, datetime, timezone
 from typing import Callable
 
+import floor
 from store import Store
 
 MAX_PROPOSALS = 5
@@ -248,11 +249,23 @@ def run(store: Store, *, context: dict, guide: str, research: Research | None, s
         if used >= MANUAL_PER_DAY:
             return {"ok": False, "error": f"Only {MANUAL_PER_DAY} research runs a day by hand; the weekly run still comes on its own."}
         store.set_value(key, str(used + 1))
+    with floor.at_desk(store, "rnd", "Checking the week's numbers") as shift:
+        out = _research(store, shift, context=context, guide=guide, research=research, send=send, to=to, today=today,
+                        manual=manual, report_key=report_key, system=system, kind=kind)
+        filed = f"Filed {floor.count(out['proposals'], 'suggestion')}, {out['researched']} from the web"
+        shift.did(filed + (f". Research trouble: {out['research_error']}" if out["research_error"] else ""))
+    return out
+
+
+def _research(store: Store, shift: floor.Shift, *, context: dict, guide: str, research: Research | None,
+              send: Callable[[str, str, str], dict], to: str, today: date, manual: bool, report_key: str | None,
+              system: str, kind: str | None) -> dict:
     issues = store.list_issues()
     numbers = analyze(context["card"], issues)
     found, notes, research_error = [], "", ""
     if research is not None:
         instructions, prompt = build_prompt(context, guide, issues, system)
+        shift.now("Searching the web for what would help most")
         try:
             out = parse_research(research(instructions, prompt), [i["title"] for i in issues] + [n["title"] for n in numbers])
             found, notes = out["proposals"], out["notes"]

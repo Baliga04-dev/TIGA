@@ -14,6 +14,8 @@ from pydantic import BaseModel, Field
 import brain
 import config
 import desk_api
+import floor
+import floor_api
 import jobs
 import lab_api
 import learn
@@ -179,6 +181,9 @@ async def _outreach_loop() -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    import datetime
+
+    floor.open_up(services.get_store(), datetime.datetime.now(datetime.timezone.utc))
     tasks = []
     if config.GITHUB_SYNC_INTERVAL_MINUTES > 0:
         # Reports are archived in the app even with no Gmail or GitHub, so the daily run always starts.
@@ -202,6 +207,7 @@ app.include_router(learn.router)
 app.include_router(lab_api.router)
 app.include_router(outreach_api.router)
 app.include_router(desk_api.router)
+app.include_router(floor_api.router)
 app.include_router(prompt_api.router)
 app.include_router(analyst_api.router)
 app.include_router(assistant_api.router)
@@ -447,11 +453,6 @@ async def generate_template(payload: TemplateGenIn):
 async def agent_status():
     return {
         "name": "Tiga",
-        "agents": [
-            {"name": "manager", "role": "triage, coordination, reporting", "status": "ready"},
-            {"name": "dev", "role": "implementation and GitHub sync", "status": "ready"},
-            {"name": "tester", "role": "feature and regression checks", "status": "ready"},
-        ],
         "github": await git_ops.status(),
     }
 
