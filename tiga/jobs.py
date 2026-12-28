@@ -12,6 +12,7 @@ import codesync
 import config
 import crew
 import deals
+import floor
 import reports
 import rnd
 import services
@@ -23,7 +24,24 @@ async def run_daily(*, store: Store, mailer: Mailer, fetch_thread: Callable[[str
                     send: Callable[[str, str, str], dict], to: str,
                     cycle_fn: Callable[[], Awaitable[dict]], sync_fn: Callable[[], Awaitable[dict]] | None,
                     today: date, own_address: str = "") -> dict:
+    with floor.at_desk(store, "manager", "Starting the daily run") as shift:
+        outcome = await _daily_steps(shift, store=store, mailer=mailer, fetch_thread=fetch_thread, send=send, to=to,
+                                     cycle_fn=cycle_fn, sync_fn=sync_fn, today=today, own_address=own_address)
+        delivery = outcome["report"]
+        if outcome["errors"]:
+            shift.failed(f"Finished the daily run with trouble: {outcome['errors'][0]}")
+        elif delivery.get("ok"):
+            shift.did("Today's report was already sent" if "skipped" in delivery else "Mailed you the daily report")
+        else:
+            shift.did(f"Saved the daily report in Tiga, but it wasn't mailed: {delivery.get('error', 'unknown')}")
+    return outcome
+
+
+async def _daily_steps(shift: floor.Shift, *, store: Store, mailer: Mailer, fetch_thread: Callable[[str], list[dict]],
+                       send: Callable[[str, str, str], dict], to: str, cycle_fn: Callable[[], Awaitable[dict]],
+                       sync_fn: Callable[[], Awaitable[dict]] | None, today: date, own_address: str) -> dict:
     errors: list[str] = []
+    shift.now(f"Waiting for {floor.NAMES['mailer']} to read the replies")
 
     changed = 0
     try:
@@ -38,6 +56,7 @@ async def run_daily(*, store: Store, mailer: Mailer, fetch_thread: Callable[[str
         errors.append(f"follow-ups failed: {exc}")
 
     cycle = None
+    shift.now(f"Waiting for {floor.NAMES['tester']}'s tests")
     try:
         cycle = await cycle_fn()
         for check in cycle.get("tester", {}).get("checks", []):
@@ -58,12 +77,14 @@ async def run_daily(*, store: Store, mailer: Mailer, fetch_thread: Callable[[str
 
     sync = None
     if sync_fn is not None:
+        shift.now("Backing up the code to GitHub")
         try:
             sync = await sync_fn()
         except Exception as exc:
             errors.append(f"sync failed: {exc}")
             sync = {"ok": False, "error": str(exc)}
 
+    shift.now("Writing the daily report")
     report = reports.build_daily_report(
         scorecard=card, followups_due=len(followups), issues=store.list_issues(),
         cycle=cycle, sync=sync, today=today, money=deals.money_summary(store.list_deals(), today=today),

@@ -83,11 +83,15 @@ test.describe('chat', () => {
 test.describe('agents', () => {
   test('runs the cycle including the real backend test suite', async ({ page }) => {
     await page.goto('/agents')
-    await expect(page.getByRole('heading', { name: 'Manager' })).toBeVisible()
+    const satya = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: /Satya/ }) })
+    await expect(satya).not.toContainText('Working')
     await page.getByRole('button', { name: 'Run cycle' }).click()
+    await expect(satya).toContainText(/Working.*(Checking that Tiga starts|Running all of Tiga's backend tests)/)
     const report = page.getByRole('region', { name: 'Cycle report' })
     await expect(report).toContainText('Passed', { timeout: 120_000 })
     await expect(report).toContainText(/\d+ passed/)
+    await expect(satya).toContainText(/Ran the tests: \d+ passed/)
+    await expect(satya).not.toContainText('Working')
   })
 
   test('refuses to push without a token and says why', async ({ page }) => {

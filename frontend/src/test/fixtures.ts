@@ -1,4 +1,4 @@
-import type { EmailSummaryResponse, ParsedEmail, StatusResponse } from '../types'
+import type { AgentId, Desk, EmailSummaryResponse, FloorState, ParsedEmail, StatusResponse, WorkEntry } from '../types'
 
 export function parsedEmail(over: Partial<ParsedEmail['email']> = {}, flags: Partial<ParsedEmail> = {}): ParsedEmail {
   return {
@@ -57,3 +57,23 @@ export const gmailNotAuthorized = {
   error: 'Gmail is not authorized yet. Run `python gmail_auth.py` from the tiga folder to authorize it.',
   ms: 1,
 }
+
+const DESKS: [AgentId, string, string][] = [
+  ['analyst', 'Disha', 'Analyst'], ['writer', 'Akshara', 'Email writer'], ['nera', 'Nera', 'Mail editor'], ['mailer', 'Anche', 'Mailer'],
+  ['rnd', 'Shodha', 'Research bot'], ['dev', 'Shilpi', 'Dev bot'], ['tester', 'Satya', 'Tester'], ['manager', 'Varadi', 'Manager'],
+]
+
+/** One line of an agent's work. */
+export const work = (agent: AgentId, text: string, over: Partial<WorkEntry> = {}): WorkEntry => ({
+  id: 1, agent, name: DESKS.find(([id]) => id === agent)![1], working: false, text, ok: true,
+  started_at: '2026-12-28T09:59:00+00:00', ended_at: '2026-12-28T10:00:00+00:00', ...over,
+})
+
+/** The eight desks, everybody idle except as `over` says. */
+export const floorOf = (over: Partial<Record<AgentId, Partial<Desk>>> = {}, log: WorkEntry[] = []): FloorState & { ok: true } => ({
+  ok: true, at: '2026-12-28T10:00:30+00:00', log,
+  desks: DESKS.map(([id, name, role], i) => ({
+    id, name, role, kannada: 'ನೇರ', meaning: 'straight', job: `The job of ${name}`, team: i < 4 ? 'clients' : 'tiga', state: 'idle',
+    now: null, last: null, next: `${name} is back at 4 PM`, pile: null, hours: Array(24).fill(0), done_today: 0, ...over[id],
+  })),
+})
