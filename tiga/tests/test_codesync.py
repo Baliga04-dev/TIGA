@@ -81,3 +81,12 @@ async def test_requires_token_and_branch(repo, monkeypatch):
     monkeypatch.setattr(config, "GITHUB_TOKEN", "t")
     git(work, "checkout", "-q", "-b", "wip")
     assert "wip" in (await codesync.push_daily_branch(DAY))["error"]
+
+
+async def test_nothing_is_pushed_when_main_moved_ahead_by_itself(repo):
+    work, _ = repo
+    commit_change(work, "a small improvement")
+    git(work, "push", "-q", "origin", "main")
+    git(work, "reset", "-q", "--hard", "HEAD~1")
+    out = await codesync.push_daily_branch(DAY)
+    assert out["ok"] and not out["pushed"]

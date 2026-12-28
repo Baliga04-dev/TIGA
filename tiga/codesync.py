@@ -55,7 +55,7 @@ async def push_daily_branch(today: date) -> dict[str, Any]:
     if fetch.returncode != 0:
         return {"ok": False, "error": f"Could not reach the remote: {fetch.stderr.strip()[-300:]}"}
     head = (await _git("rev-parse", "HEAD")).stdout.strip()
-    if head == (await _git("rev-parse", f"origin/{main}")).stdout.strip():
+    if (await _git("merge-base", "--is-ancestor", head, f"origin/{main}")).returncode == 0:   # the same, or behind it
         return {"ok": True, "pushed": False, "branch": target, "detail": "Nothing new since main"}
 
     problem = await _scan(f"origin/{main}")

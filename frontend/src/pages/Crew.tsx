@@ -138,7 +138,7 @@ export function Crew() {
       {dev && (
         <p className="mb-8 max-w-prose text-sm text-ink-2">
           {dev.ready
-            ? <>The Dev bot uses Claude Code on your subscription in a separate copy of the project, runs the tests, and opens a <b>draft</b> pull request. It never touches main and never merges. <span className="figure">{dev.runs_today}/{dev.daily_limit}</span> runs today.</>
+            ? <>The Dev bot uses Claude Code on your subscription in a separate copy of the project, runs the tests, and opens a <b>draft</b> pull request for you to merge. Only the small improvements that need no yes (see Settings) can be merged by Tiga. <span className="figure">{dev.runs_today}/{dev.daily_limit}</span> runs today.</>
             : 'The Dev bot needs GITHUB_REPOSITORY and GITHUB_TOKEN in tiga/.env before it can open pull requests.'}
         </p>
       )}
