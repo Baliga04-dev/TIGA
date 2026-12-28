@@ -5,6 +5,8 @@ Words used in Tiga's code, UI and docs. Use these names; don't invent synonyms.
 - **Prospect**: a business the Analyst found (OpenStreetMap listing or news item) that might buy websites, apps or photo editing. Lives in `prospects`; statuses new, checked, ready, needs_contact, no_contact, disqualified, drafted, skipped.
 - **Lead**: a scored news or forum item from `leads.py`. A lead becomes a Prospect when the Analyst stores it.
 - **Draft**: an email in the approval inbox (`outreach` table, status `drafted`). Nothing is sent until the owner approves it; then `Mailer.send_next` sends it within limits.
+- **Desk**: one agent's place on the Agents page. Its lamp is on only while that agent's code is running.
+- **Shift**: one piece of work by one agent, with its start, end and outcome; the log on each Desk is its Shifts.
 - **Nera**: the mail editor. Reads a Draft against the shop's own website and rewrites it short and direct; never approves or sends.
 - **Today's 5**: the few Drafts most worth reading, best first, each with its reason (`picks.py`). "Approve all" approves exactly the words that were on screen, and an approved one can be taken back until it is sent.
 - **Held back**: a Draft to an address found only on the map. Those bounce most, so nobody can approve it until the owner says "I've checked this address".

@@ -139,3 +139,16 @@ async def test_without_bubblewrap_the_tests_of_an_unasked_change_do_not_run(monk
     monkeypatch.setattr(goahead.shutil, "which", lambda name: None)
     out = await devbot.project_tests(str(tmp_path), False, True)
     assert out["ok"] is False and "bubblewrap" in out["detail"]
+
+
+def test_the_dev_bots_desk_says_when_it_takes_the_next_small_one(store, monkeypatch):
+    import config
+    import floor
+
+    monkeypatch.setattr(config, "GITHUB_REPOSITORY", "owner/project")
+    monkeypatch.setattr(config, "GITHUB_TOKEN", "token-for-tests")
+    assert "small one that needs no yes" in floor._dev(store)["next"]
+    goahead.take(store, SMALL, store.open_issue("improvement", "A", dedupe_key="a", source="rnd"))
+    assert floor._dev(store)["next"] == "Takes the next one with the daily run"
+    goahead.set_enabled(store, False)
+    assert floor._dev(store)["next"] == "Starts when you press build on the Crew page"

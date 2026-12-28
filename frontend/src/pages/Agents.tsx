@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bot, CheckCircle2, ExternalLink, Loader2, Play, Search, Send, Sparkles, XCircle } from 'lucide-react';
+import { CheckCircle2, ExternalLink, Loader2, Play, Search, Send, Sparkles, XCircle } from 'lucide-react';
 import { PageHeader, Card, Notice, Field } from '../components/ui';
 import { api } from '../services/api';
 import { useAction } from '../hooks/useAction';
 import { cn } from '../lib/utils';
+import { Floor } from './agents/Floor';
 import type { AgentRunResponse, AgentStatusResponse } from '../types';
 
 function CycleReport({ report }: { report: AgentRunResponse }) {
@@ -75,25 +76,13 @@ export function Agents() {
 
   return (
     <>
-      <PageHeader title="Tiga Agents" description="Manager, dev, and tester with observable research and reporting actions" />
+      <PageHeader title="Tiga Agents" description="Everyone who works for you, at their desks. A lamp is on only while that agent is really working." />
 
       {statusError && <div className="mb-6"><Notice title="Couldn't load agent status">{statusError}</Notice></div>}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
-        {status?.agents.map((agent) => (
-          <Card key={agent.name}>
-            <div className="flex items-start gap-3">
-              <Bot className="size-5 text-pen" aria-hidden="true" />
-              <div>
-                <h2 className="font-semibold capitalize">{agent.name}</h2>
-                <p className="text-sm text-ink-2">{agent.role}</p>
-                <span className="badge badge-green mt-2">{agent.status}</span>
-              </div>
-            </div>
-          </Card>
-        ))}
-      </div>
+      <Floor />
 
+      <h2 className="mb-4 text-lg font-semibold">Do it by hand</h2>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card raised title="Agent cycle">
           <p className="text-sm text-ink-2 mb-4">

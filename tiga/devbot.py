@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Awaitable, Callable
 
 import config
+import floor
 import git_ops
 import goahead
 from codesync import _scan
@@ -153,10 +154,16 @@ class DevBot:
             key = self._runs_key()
             self.store.set_value(key, str(int(self.store.get_value(key, "0") or 0) + 1))
             self.store.transition_issue(issue["id"], "in_progress", actor="dev")
-            try:
-                out = await self._build(issue)
-            except Exception as exc:   # anything unexpected still hands the issue back
-                out = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+            what = f"#{issue['id']} {floor.short(issue['title'], 80)}"
+            with floor.at_desk(self.store, "dev", f"Building {what}") as shift:
+                try:
+                    out = await self._build(issue, shift)
+                except Exception as exc:   # anything unexpected still hands the issue back
+                    out = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+                if out["ok"]:
+                    shift.did(f"Opened a draft pull request for {what}")
+                else:
+                    shift.failed(f"Handed back {what}: {out['error']}")
             if out["ok"]:
                 self.store.set_issue_dev(issue["id"], pr_url=out["pr_url"], dev_note=out.get("summary", ""))
                 self.store.transition_issue(issue["id"], "pr_open", actor="dev")
@@ -181,7 +188,7 @@ class DevBot:
         return _git(git_ops.PROJECT_ROOT, "fetch", "origin", f"+refs/heads/{config.GITHUB_BRANCH}:"
                     f"refs/remotes/origin/{config.GITHUB_BRANCH}", auth=True).returncode == 0
 
-    async def _build(self, issue: dict) -> dict:
+    async def _build(self, issue: dict, shift: floor.Shift) -> dict:
         root = git_ops.PROJECT_ROOT
         base = f"origin/{config.GITHUB_BRANCH}" if await asyncio.to_thread(self.fetch) else config.GITHUB_BRANCH
         branch = f"tiga/dev-{issue['id']}-{_slug(issue['title'])}"
@@ -212,6 +219,7 @@ class DevBot:
             for rel in _LINKED:   # only now, so the model never had the owner's own packages within reach
                 if (root / rel).exists() and (work / rel).parent.is_dir() and not (work / rel).exists():
                     (work / rel).symlink_to(root / rel, target_is_directory=True)
+            shift.now(f"Running the tests for #{issue['id']}")
             frontend = any(p.startswith("frontend/") for p in changed)
             tests = await (self.run_tests(str(work), frontend, True) if issue["auto"] else self.run_tests(str(work), frontend))
             if not tests["ok"]:
@@ -227,6 +235,7 @@ class DevBot:
                 return {"ok": False, "error": f"Refused to push: {problem}"}
             asked = "\n\nThis one went ahead without asking first, as a small and reversible improvement." if issue["auto"] else ""
             body = f"Closes Tiga issue #{issue['id']}.{asked}\n\n{summary}\n\nTests: {tests['detail']}. Review before merging; Tiga never merges."
+            shift.now(f"Opening a draft pull request for #{issue['id']}")
             published = await self.publish(branch, issue["title"], body)
             if not published["ok"]:
                 keep_branch = True   # committed and tested: the owner can push it by hand

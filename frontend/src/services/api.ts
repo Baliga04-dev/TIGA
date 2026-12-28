@@ -9,6 +9,9 @@ import type {
   StatusResponse,
   ChatMessage,
   AgentStatusResponse,
+  AgentId,
+  FloorState,
+  WorkEntry,
   AgentRunResponse,
   GithubSyncResponse,
   FindLeadsResponse,
@@ -160,6 +163,10 @@ export const api = {
   },
 
   getAgentStatus: () => request<AgentStatusResponse>('/agents/status'),
+
+  getFloor: () => request<FloorState>('/floor'),
+
+  getDeskLog: (agent: AgentId) => request<{ ok: true; items: WorkEntry[] }>(`/floor/${agent}/log`),
 
   runAgents: () => post<AgentRunResponse>('/agents/run'),
 

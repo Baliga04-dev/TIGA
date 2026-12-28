@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 from typing import Awaitable, Callable
 from zoneinfo import ZoneInfo
 
+import floor
 import places
 from drafter import NoReason
 from mailer import Mailer, MailerError
@@ -45,7 +46,8 @@ class Analyst:
         """`force="collect"` or `"write"` runs that phase now regardless of the clock (the Run-now button)."""
         local = now.astimezone(self.tz)
         if force == "collect" or (force is None and (local.hour >= 16 or local.hour < 2)):
-            result = await self._collect(local)
+            with floor.at_desk(self.store, "analyst", "Unrolling the map") as shift:
+                result = await self._collect(local, shift)
         elif force == "write" or (force is None and self.store.claim_job("analyst_write", local.date().isoformat())):
             result = {"phase": "write", "drafted": await self._write_morning(), "errors": []}
         else:
@@ -60,11 +62,13 @@ class Analyst:
         return await self._draft(prospect)
 
     # --- collecting ------------------------------------------------------------
-    async def _collect(self, local: datetime) -> dict:
+    async def _collect(self, local: datetime, shift: floor.Shift) -> dict:
         errors, fetched = [], 0
         index = int(self.store.get_value("analyst.category", "0"))
         category = self.categories[index % len(self.categories)]
         self.store.set_value("analyst.category", str(index + 1))
+        kind = category.replace("_", " ")
+        shift.now(f"Looking for {kind} shops on the map of Bengaluru")
         try:
             for business in await self.fetch_businesses(category):
                 fetched += self._record_business(business)
@@ -73,6 +77,7 @@ class Analyst:
 
         night = (local - timedelta(hours=2)).date().isoformat()  # 16:00-02:00 belongs to one night
         if self.store.claim_job("analyst_news", night):
+            shift.now("Reading the local news for new shops")
             try:
                 result = await self.find_leads(NEWS_TOPICS, limit=30)
                 for lead in result.leads:
@@ -87,7 +92,9 @@ class Analyst:
 
         if self.store.claim_job("analyst_chains", night):   # names the map doesn't tag as brands
             self.mark_chains()
-        checked = await self._check_sites(local.year)
+        checked = await self._check_sites(local.year, shift)
+        shift.did(f"Looked for {kind} shops: {fetched} new, {floor.count(checked, 'website')} checked"
+                  + (f". Trouble: {errors[0]}" if errors else ""))
         return {"phase": "collect", "category": category, "new": fetched, "checked": checked, "errors": errors}
 
     def _record_business(self, b) -> int:
@@ -124,9 +131,10 @@ class Analyst:
                 marked += 1
         return marked
 
-    async def _check_sites(self, year: int) -> int:
+    async def _check_sites(self, year: int, shift: floor.Shift) -> int:
         batch = self.store.list_prospects("new", limit=self.checks_per_tick)
         for p in batch:
+            shift.now(f"Checking {floor.short(p['name'])}'s website")
             report = await self.inspect(p["website"], year=year, area=p["address"])
             problems = report.problems
             if report.no_solicit:
@@ -172,6 +180,19 @@ class Analyst:
         return drafted
 
     async def _draft(self, p: dict) -> dict | None:
+        shop = floor.short(p["name"])
+        with floor.at_desk(self.store, "writer", f"Writing to {shop}") as shift:
+            draft = await self._write(p)
+            shift.did(f"Wrote the first mail to {shop}" if draft
+                      else f"Passed on {shop}: {self.store.get_prospect(p['id'])['note'] or 'no longer waiting'}")
+        if draft and self.polish:   # Nera checks the shop's site and rewrites the words, before the owner sees them
+            try:
+                await self.polish(draft["id"])
+            except Exception as exc:   # the draft is safe; Nera's next round picks it up
+                logger.warning("Nera could not read draft %s yet: %s", draft["id"], exc)
+        return self.mailer.get(draft["id"]) if draft else None
+
+    async def _write(self, p: dict) -> dict | None:
         """The writer can take a minute (it asks Claude), so it runs on a thread and the app stays usable meanwhile."""
         try:
             text = await asyncio.to_thread(self.write_draft, {
@@ -190,9 +211,4 @@ class Analyst:
             self.store.update_prospect(p["id"], status="skipped", note=str(exc))
             return None
         self.store.update_prospect(p["id"], status="drafted", outreach_id=draft["id"])
-        if self.polish:   # Nera checks the shop's site and rewrites the words, before the owner sees them
-            try:
-                await self.polish(draft["id"])
-            except Exception as exc:   # the draft is safe; Nera's next round picks it up
-                logger.warning("Nera could not read draft %s yet: %s", draft["id"], exc)
-        return self.mailer.get(draft["id"])
+        return draft

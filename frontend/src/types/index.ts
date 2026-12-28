@@ -140,9 +140,48 @@ export interface TemplateGenRequest {
   portfolio_link: string;
 }
 
+export type AgentId = 'analyst' | 'writer' | 'nera' | 'mailer' | 'rnd' | 'dev' | 'tester' | 'manager';
+export type DeskState = 'working' | 'idle' | 'paused' | 'off';
+
+/** One piece of work an agent did, or has in hand (`working`). */
+export interface WorkEntry {
+  id: number;
+  agent: AgentId;
+  name: string;
+  working: boolean;
+  text: string;
+  ok: boolean;
+  started_at: string;
+  ended_at: string;
+}
+
+export interface Desk {
+  id: AgentId;
+  name: string;
+  kannada: string;
+  meaning: string;
+  role: string;
+  job: string;
+  team: 'clients' | 'tiga';
+  state: DeskState;
+  now: WorkEntry | null;
+  last: WorkEntry | null;
+  /** when it works next, or why it can't */
+  next: string;
+  pile: { count: number; label: string; link: string } | null;
+  /** pieces of work in hand in each of the last 24 clock hours, oldest first */
+  hours: number[];
+  done_today: number;
+}
+
+export interface FloorState {
+  desks: Desk[];
+  at: string;
+  log: WorkEntry[];
+}
+
 export interface AgentStatusResponse {
   name: string;
-  agents: Array<{ name: string; role: string; status: string }>;
   github: {
     repository: string;
     configured: boolean;

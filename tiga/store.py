@@ -156,6 +156,11 @@ CREATE TABLE IF NOT EXISTS chat_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, user_text TEXT NOT NULL, reply TEXT NOT NULL,
     mode TEXT NOT NULL, actions TEXT NOT NULL DEFAULT '[]'
 );
+CREATE TABLE IF NOT EXISTS shifts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT NOT NULL, run TEXT NOT NULL, doing TEXT NOT NULL,
+    did TEXT NOT NULL DEFAULT '', ok INTEGER NOT NULL DEFAULT 1, started_at TEXT NOT NULL, ended_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS shifts_by_time ON shifts (started_at);
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS audit_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, actor TEXT NOT NULL,
@@ -224,6 +229,45 @@ class Store:
         """Give the claim back after a failure so the job can be retried."""
         with self._lock, self._db:
             self._db.execute("DELETE FROM job_runs WHERE job_name = ? AND run_date = ?", (job_name, run_date))
+
+    def job_claimed(self, job_name: str, run_date: str) -> bool:
+        with self._lock:
+            return bool(self._db.execute("SELECT 1 FROM job_runs WHERE job_name = ? AND run_date = ?",
+                                         (job_name, run_date)).fetchone())
+
+    # --- the agents' own record of their work (floor.py) ------------------
+    def start_shift(self, agent: str, run: str, doing: str) -> int:
+        with self._lock, self._db:
+            return self._db.execute("INSERT INTO shifts (agent, run, doing, started_at) VALUES (?, ?, ?, ?)",
+                                    (agent, run, doing, _now())).lastrowid
+
+    def change_shift(self, shift_id: int, doing: str) -> None:
+        with self._lock, self._db:
+            self._db.execute("UPDATE shifts SET doing = ? WHERE id = ?", (doing, shift_id))
+
+    def end_shift(self, shift_id: int, did: str, *, ok: bool) -> None:
+        with self._lock, self._db:
+            self._db.execute("UPDATE shifts SET did = ?, ok = ?, ended_at = ? WHERE id = ?", (did, int(ok), _now(), shift_id))
+
+    def record_past_shift(self, agent: str, did: str, at: str) -> None:
+        """Work done before shifts were recorded: known to have happened, but not how long it took."""
+        with self._lock, self._db:
+            self._db.execute("INSERT INTO shifts (agent, run, doing, did, started_at, ended_at) VALUES (?, '', ?, ?, ?, ?)",
+                             (agent, did, did, at, at))
+
+    def list_shifts(self, *, agent: str = "", since: str = "", limit: int = 1000) -> list[dict]:
+        """Newest first. An empty `ended_at` means it hasn't ended, or that Tiga was stopped in the middle."""
+        with self._lock:
+            return [dict(r) for r in self._db.execute(
+                "SELECT * FROM shifts WHERE (? = '' OR agent = ?) AND started_at >= ? ORDER BY started_at DESC, id DESC LIMIT ?",
+                (agent, agent, since, limit))]
+
+    def tidy_shifts(self, *, run: str, cut_off: str, before: str) -> None:
+        """End what another run of Tiga left open (nobody knows when it stopped, so it counts as no time at all),
+        and forget entries older than `before`."""
+        with self._lock, self._db:
+            self._db.execute("UPDATE shifts SET did = ?, ok = 0, ended_at = started_at WHERE ended_at = '' AND run != ?", (cut_off, run))
+            self._db.execute("DELETE FROM shifts WHERE started_at < ?", (before,))
 
     # --- issues ---------------------------------------------------------
     def open_issue(self, kind: str, title: str, *, dedupe_key: str, source: str,
@@ -999,6 +1043,7 @@ class Store:
         """Delete one person's records (DPDP erasure). `keys` are their suppression keys (an email, `tel:+digits`):
         each stays only as a one-way hash, so they are never contacted again, and is scrubbed from the audit log."""
         with self._lock, self._db:
+            self._forget_in_shifts(keys, contact_ids, prospect_ids)
             for cid in contact_ids:
                 self._db.execute("DELETE FROM touches WHERE contact_id = ?", (cid,))
                 self._db.execute("DELETE FROM contacts WHERE id = ?", (cid,))
@@ -1019,6 +1064,19 @@ class Store:
             counts = {"contacts": len(contact_ids), "mails": mails, "shops": len(prospect_ids)}
             self._write_audit("user", "person.erase", "person", "[erased]", json.dumps(counts))
         return counts
+
+    def _forget_in_shifts(self, keys: list[str], contact_ids: list[int], prospect_ids: list[int]) -> None:
+        """The agents' log names shops, so whatever it says about this one goes too."""
+        names = {k.strip().lower() for k in keys}
+        for sql, ids in (("SELECT company AS name FROM outreach WHERE email = ?", [k.strip().lower() for k in keys]),
+                         ("SELECT business AS name FROM contacts WHERE id = ?", contact_ids),
+                         ("SELECT name FROM prospects WHERE id = ?", prospect_ids)):
+            for one in ids:
+                names.update(" ".join(r["name"].split()) for r in self._db.execute(sql, (one,)))
+        for name in names:
+            if len(name) > 2:   # the log shortens long names, so the start of the name is what it can hold
+                start = name[:30]
+                self._db.execute("DELETE FROM shifts WHERE instr(doing, ?) OR instr(did, ?)", (start, start))
 
     def suppressions(self) -> list[dict]:
         with self._lock:
