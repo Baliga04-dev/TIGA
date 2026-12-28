@@ -250,7 +250,7 @@ def test_the_dev_bot_and_the_daily_pair(monkeypatch):
     monkeypatch.setattr(config, "GITHUB_REPOSITORY", "o/r")
     monkeypatch.setattr(config, "GITHUB_TOKEN", "t")
     monkeypatch.setattr(config, "GITHUB_SYNC_INTERVAL_MINUTES", 1440)
-    assert desk("dev")["next"] == "Waits for a change you approve on the Crew page"
+    assert desk("dev")["next"] == "Waits for a change you approve, or a small one that needs no yes"
     _approved()
     assert desk("dev")["next"] == "Starts when you press build on the Crew page" and desk("dev")["pile"]["count"] == 1
     services.get_store().set_value(f"dev.runs.{date.today().isoformat()}", str(devbot.DAILY_RUNS))

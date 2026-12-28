@@ -8,11 +8,14 @@ Words used in Tiga's code, UI and docs. Use these names; don't invent synonyms.
 - **Desk**: one agent's place on the Agents page. Its lamp is on only while that agent's code is running.
 - **Shift**: one piece of work by one agent, with its start, end and outcome; the log on each Desk is its Shifts.
 - **Nera**: the mail editor. Reads a Draft against the shop's own website and rewrites it short and direct; never approves or sends.
-- **Today's 5**: the few Drafts most worth reading, best first, each with its reason (`picks.py`). "Approve all" approves exactly the words that were on screen.
+- **Today's 5**: the few Drafts most worth reading, best first, each with its reason (`picks.py`). "Approve all" approves exactly the words that were on screen, and an approved one can be taken back until it is sent.
+- **Held back**: a Draft to an address found only on the map. Those bounce most, so nobody can approve it until the owner says "I've checked this address".
+- **Instagram test**: twenty shops, one message each, sent by the owner's hand and counted against cold mail (`instagram.py`).
 - **Clean week**: seven days since the first send with at most one bounce and one unsubscribe. Only a clean week raises the daily limit.
 - **Offer**: something to propose besides a website (founding shop, monthly plan, service pages, WhatsApp Business setup), in words to say and without an amount (`offers.py`). The owner sets the price on the rate card.
 - **Founding shop**: one of three shops that get a founding price in return for a few honest lines and permission to show the work.
 - **Suggestion**: an R&D bot proposal the owner has not said yes or no to yet (an `improvement` for the Dev bot or an `idea` for the owner).
+- **Went ahead**: a small Suggestion to Tiga itself that needed no yes (`goahead.py`). It ends as a draft pull request, and the reports list it.
 - **Suppression**: an address or domain that must never be emailed again (STOP, unsubscribe, decline, bounce). Permanent.
 - **Deal**: a Prospect or reply that has turned into a possible paid job; moves interested -> call_booked -> proposal_sent -> won/lost -> in_progress -> delivered -> paid.
 - **Proposal**: the one-page scope, price, timeline and 50% advance terms sent to a Deal.

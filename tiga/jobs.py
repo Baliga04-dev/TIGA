@@ -13,6 +13,7 @@ import config
 import crew
 import deals
 import floor
+import goahead
 import reports
 import rnd
 import services
@@ -88,6 +89,7 @@ async def _daily_steps(shift: floor.Shift, *, store: Store, mailer: Mailer, fetc
     report = reports.build_daily_report(
         scorecard=card, followups_due=len(followups), issues=store.list_issues(),
         cycle=cycle, sync=sync, today=today, money=deals.money_summary(store.list_deals(), today=today),
+        went_ahead=goahead.report(store),
     )
     if errors:
         report["body"] += "\n\nSTEP ERRORS\n" + "\n".join(errors)
@@ -143,11 +145,20 @@ async def run_configured_daily() -> dict:
         )
     except Exception as exc:
         outcome["errors"].append(f"R&D report failed: {exc}")
+    try:   # small improvements that need no yes: one a night becomes a draft pull request, and the reports say so
+        import devbot
+
+        nxt = goahead.next_up(services.get_store())
+        if nxt and devbot.DevBot(services.get_store()).precheck(nxt) is None:
+            outcome["went_ahead"] = await devbot.DevBot(services.get_store()).run(nxt)
+    except Exception as exc:
+        outcome["errors"].append(f"Small improvement failed: {exc}")
     try:   # the marketing "what worked" report, once per ISO week; saved in Tiga, mailed only when Gmail works
         import marketing
 
         outcome["marketing"] = await asyncio.to_thread(
-            marketing.run_weekly, services.get_store(), send=send, to=mail_to, today=datetime.date.today())
+            marketing.run_weekly, services.get_store(), send=send, to=mail_to, today=datetime.date.today(),
+            by_source=services.get_mailer().by_source())
     except Exception as exc:
         outcome["errors"].append(f"Marketing report failed: {exc}")
     return outcome

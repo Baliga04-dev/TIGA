@@ -254,6 +254,8 @@ export interface OutreachItem {
   edit_note?: string;
   /** The mail this one answers or follows up; with followup_n 0 it is an answer to their reply. */
   parent_id?: number | null;
+  /** Its address is only on the map: it can't be approved until the owner has checked or changed the address. */
+  held?: boolean;
   sent_at: string;
   replied_at: string;
   updated_at: string;
@@ -284,10 +286,24 @@ export interface Scorecard {
   bounced: number;
   followups_sent: number;
   awaiting_approval: number;
+  /** Drafts waiting for the owner to check an address that is only on the map. */
+  held?: number;
+  by_source?: SourceBounces[];
   daily_cap: number;
   /** Why the daily limit isn't rising; empty when nothing holds it back. */
   cap_note?: string;
   pipeline: Record<string, number>;
+}
+
+/** First mails sent and bounced, by where the address was found. */
+export interface SourceBounces {
+  source: 'site' | 'owner' | 'map' | 'other';
+  label: string;
+  held: boolean;
+  sent: number;
+  bounced: number;
+  replies: number;
+  waiting: number;
 }
 
 /** Drafts grouped by the kind of shop they go to ('' = news leads), with how the sent ones answered. */
@@ -296,6 +312,8 @@ export interface Batch {
   label: string;
   drafted: number;
   approved: number;
+  /** How many of the drafts wait for an address check, so a batch approval leaves them out. */
+  held?: number;
   sent: number;
   replies: number;
   interested: number;
@@ -338,6 +356,13 @@ export interface Issue {
   dev_note?: string;
   /** A research bot proposal still waiting for a yes or no. */
   suggestion?: boolean;
+}
+
+/** Small improvements that need no yes: whether that is switched on, and the ones that went ahead. */
+export interface GoAhead {
+  ok: true;
+  on: boolean;
+  items: Pick<Issue, 'id' | 'title' | 'status' | 'pr_url' | 'dev_note' | 'updated_at'>[];
 }
 
 export interface RndStatus {
@@ -645,6 +670,40 @@ export interface HoursCheck {
   actual: string;
   holidays_missing: boolean;
   at?: string;
+}
+
+export type InstagramOutcome = 'ready' | 'sent' | 'replied' | 'interested' | 'declined' | 'skipped';
+
+/** One shop in the Instagram test, with the message the owner sends by hand. */
+export interface InstagramShop {
+  id: number;
+  name: string;
+  category: string;
+  area: string;
+  website: string;
+  handle: string;
+  profile_url: string;
+  /** What is wrong, and the page that shows it. */
+  finding: string;
+  page: string;
+  message: string;
+  status: InstagramOutcome;
+  sent_at: string;
+  answered_at: string;
+}
+
+export interface InstagramSummary {
+  size: number;
+  a_day: number;
+  sent: number;
+  sent_today: number;
+  replies: number;
+  interested: number;
+  mails: number;
+  mail_replies: number;
+  /** Two weeks after the last message; empty until every shop has one. */
+  decide_on: string;
+  verdict: string;
 }
 
 /** Something the owner can offer a shop. Never carries an amount: prices live on the rate card. */

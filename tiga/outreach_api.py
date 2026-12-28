@@ -13,7 +13,7 @@ import drafter
 import leads
 import places
 import services
-from mailer import BIG_COMPANY, MailerError
+from mailer import BIG_COMPANY, MailerError, held
 
 router = APIRouter(prefix="/api")
 
@@ -101,7 +101,8 @@ async def auto_draft(body: AutoDraftIn) -> dict:
 @router.get("/outreach")
 def list_outreach(status: str = "") -> dict:
     statuses = [s for s in status.split(",") if s]
-    return {"ok": True, "items": [_with_size_warning(r) for r in services.get_store().list_outreach(*statuses)]}
+    return {"ok": True, "items": [{**_with_size_warning(r), "held": r["status"] == "drafted" and held(r)}
+                                  for r in services.get_store().list_outreach(*statuses)]}
 
 
 def _with_size_warning(row: dict) -> dict:
@@ -138,7 +139,7 @@ class SeenDraft(BaseModel):
 
 
 class SeenIn(BaseModel):
-    items: list[SeenDraft] = Field(min_length=1, max_length=10)
+    items: list[SeenDraft] = Field(min_length=1, max_length=25)   # the highest daily limit
 
 
 @router.get("/outreach/today")
@@ -183,6 +184,16 @@ async def nera_run() -> dict:
 @router.post("/outreach/{outreach_id}/approve")
 def approve(outreach_id: int) -> dict:
     return _guard(lambda: {"ok": True, "draft": services.get_mailer().approve(outreach_id)})
+
+
+@router.post("/outreach/{outreach_id}/confirm-address")
+def confirm_address(outreach_id: int) -> dict:
+    return _guard(lambda: {"ok": True, "draft": services.get_mailer().confirm_address(outreach_id)})
+
+
+@router.post("/outreach/{outreach_id}/take-back")
+def take_back(outreach_id: int) -> dict:
+    return _guard(lambda: {"ok": True, "draft": services.get_mailer().take_back(outreach_id)})
 
 
 @router.post("/outreach/{outreach_id}/reject")

@@ -94,3 +94,13 @@ def test_money_section_sits_between_outreach_and_system():
     body = build(money=money)["body"]
     assert body.index("OUTREACH") < body.index("MONEY") < body.index("SYSTEM")
     assert "Open deals: 3 worth Rs 45,000" in body and "Balances to collect: Rs 5,000" in body
+
+
+def test_the_report_says_which_addresses_bounce_and_what_went_ahead_without_asking():
+    rows = [{"label": "On the shop's own website", "sent": 6, "bounced": 0}, {"label": "Only on OpenStreetMap", "sent": 5, "bounced": 2},
+            {"label": "News leads and others", "sent": 0, "bounced": 0}]
+    body = build(scorecard={**CARD, "by_source": rows, "held": 32}, went_ahead=["#9 Show the area: to be built"])["body"]
+    assert "Bounces by where the address came from: On the shop's own website 0 of 6. Only on OpenStreetMap 2 of 5." in body
+    assert "Held back until you check the address: 32" in body and "News leads" not in body
+    assert "WENT AHEAD WITHOUT ASKING (small and reversible)\n- #9 Show the area: to be built" in body
+    assert "WENT AHEAD" not in build()["body"]

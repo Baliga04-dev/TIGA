@@ -208,3 +208,41 @@ def test_dev_api_starts_in_the_background_and_explains_refusals(repo, monkeypatc
     assert issue["status"] == "pr_open" and issue["pr_url"].endswith("/pull/9")
     status = client.get("/api/dev").json()
     assert status["runs_today"] == 1 and status["daily_limit"] == devbot.DAILY_RUNS and not status["busy"]
+
+
+def _unasked():
+    iid = _approved()
+    services.get_store().set_issue_auto(iid, True)
+    return iid
+
+
+def test_an_unasked_change_outside_its_bounds_is_never_run_and_goes_back_to_the_owner(repo):
+    iid, ran, published = _unasked(), [], []
+
+    async def tests(workdir, frontend, sandboxed=False):
+        ran.append(sandboxed)
+        return {"ok": True, "detail": "12 passed"}
+
+    out = asyncio.run(_bot(tests=tests, published=published).run(iid))   # the default agent edits tiga/app.py
+    assert not out["ok"] and "tiga/app.py" in out["error"] and ran == [] and published == []
+    issue = services.get_store().get_issue(iid)
+    assert issue["status"] == "triaged" and not issue["auto"] and issue["dev_note"].startswith("I tried this on my own and stopped")
+
+
+def test_an_unasked_change_within_bounds_is_tested_in_the_sandbox_and_becomes_a_draft_pr(repo):
+    iid, ran, published = _unasked(), [], []
+
+    async def agent(prompt, workdir):
+        assert not Path(workdir, "tiga", ".venv").exists()   # the owner's packages are out of reach while it works
+        Path(workdir, "tiga", "reports.py").write_text("TITLE = 'Daily'\n")
+        return {"text": "Named the report.", "cost_usd": 0.0}
+
+    async def tests(workdir, frontend, sandboxed=False):
+        ran.append(sandboxed)
+        Path(workdir, "tiga", "reports.py").write_text("changed by a test\n")   # what was checked is what is committed
+        return {"ok": True, "detail": "12 passed"}
+
+    out = asyncio.run(_bot(agent=agent, tests=tests, published=published).run(iid))
+    assert out["ok"] and ran == [True] and "went ahead without asking" in published[0]["body"]
+    assert _git(repo, "show", f"{published[0]['branch']}:tiga/reports.py") == "TITLE = 'Daily'"
+    assert services.get_store().get_issue(iid)["status"] == "pr_open"

@@ -1,3 +1,4 @@
+import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -46,6 +47,12 @@ class World:
     async def find_leads(self, topics, limit=30):
         return self.leads
 
+    def on_its_site(self, key, name, email):
+        """A shop whose own website publishes its address, which is what it takes to be written to."""
+        url = f"https://shop{re.sub('[^0-9]', '', key)}.in"
+        self.sites[url] = report(url, https=False, emails=[(email, f"{url}/contact")])
+        return biz(key, name, website=url)
+
     def analyst(self, **kw):
         return Analyst(self.store, self.mailer, fetch_businesses=self.fetch, inspect=self.inspect,
                        find_leads=self.find_leads,
@@ -91,7 +98,8 @@ async def test_businesses_are_sorted_into_ready_needs_contact_and_new(w):
     w.sites["https://site.in"] = report("https://site.in", https=False, emails=[("hi@site.in", "https://site.in/contact")])
     await w.analyst().tick(EVENING)
     by_name = {p["name"]: p for p in w.store.list_prospects()}
-    assert by_name["Has Email No Site"]["status"] == "ready" and by_name["Has Email No Site"]["problems"] == ["no_website"]
+    unsure = by_name["Has Email No Site"]   # only the map knows this address: kept, but nobody is written to there
+    assert unsure["status"] == "needs_contact" and unsure["email"] == "a@shop.in" and "those bounce" in unsure["note"]
     assert by_name["Phone Only"]["status"] == "needs_contact"
     assert by_name["Big Chain"]["status"] == "disqualified"
     assert by_name["Nothing Listed"]["status"] == "no_contact"
@@ -125,7 +133,7 @@ async def test_news_leads_are_pulled_once_per_night(w):
 
 
 async def test_morning_drafts_the_best_ready_prospects_once_into_the_approval_inbox(w):
-    w.businesses["bakery"] = [biz(f"osm:node/{i}", f"Shop {i}", email=f"s{i}@shop.in") for i in range(5)]
+    w.businesses["bakery"] = [w.on_its_site(f"osm:node/{i}", f"Shop {i}", f"s{i}@shop.in") for i in range(5)]
     a = w.analyst(drafts_per_morning=3)
     await a.tick(EVENING)
     out = await a.tick(MORNING)
@@ -134,11 +142,19 @@ async def test_morning_drafts_the_best_ready_prospects_once_into_the_approval_in
     drafts = w.store.list_outreach("drafted")
     assert len(drafts) == 3 and all(d["status"] == "drafted" for d in drafts)
     assert len(w.store.list_prospects("drafted")) == 3 and len(w.store.list_prospects("ready")) == 2
-    assert "OpenStreetMap" in drafts[0]["source_note"]
+    assert drafts[0]["source_note"].startswith("https://shop")
+
+
+async def test_a_ready_shop_whose_address_is_only_on_the_map_is_set_aside_not_written_to(w):
+    from analyst import OSM_CREDIT
+    w.store.upsert_prospect({"key": "osm:node/9", "source": "osm", "name": "Old Entry", "category": "bakery", "score": 6,
+                             "email": "old@entry.in", "email_source": OSM_CREDIT, "status": "ready"})   # collected earlier
+    assert (await w.analyst().tick(MORNING))["drafted"] == 0
+    assert w.store.list_prospects()[0]["status"] == "needs_contact" and w.store.list_outreach() == []
 
 
 async def test_suppressed_addresses_are_skipped_not_drafted(w):
-    w.businesses["bakery"] = [biz("osm:node/1", "Gone", email="gone@shop.in")]
+    w.businesses["bakery"] = [w.on_its_site("osm:node/1", "Gone", "gone@shop.in")]
     w.store.suppress("gone@shop.in", reason="unsubscribe")
     a = w.analyst()
     await a.tick(EVENING)
@@ -184,7 +200,7 @@ async def test_a_person_who_asked_to_be_erased_is_not_imported_from_the_map_agai
 
 
 async def test_set_aside_business_types_stay_ready_but_get_no_mail(w):
-    w.businesses["bakery"] = [biz("osm:node/1", "Shop 1", email="s1@shop.in")]
+    w.businesses["bakery"] = [w.on_its_site("osm:node/1", "Shop 1", "s1@shop.in")]
     await w.analyst().tick(EVENING)   # collected while bakeries were still wanted
     only_cafes = Analyst(w.store, w.mailer, fetch_businesses=w.fetch, inspect=w.inspect, find_leads=w.find_leads,
                          write_draft=lambda lead: {"subject": "x", "body": "hello " * 50}, categories=["cafe"])
@@ -198,7 +214,7 @@ async def test_a_shop_with_nothing_visible_to_say_is_skipped_not_mailed(w):
     def nothing(lead):
         raise drafter.NoReason("nothing visible on their site or listing to open with")
 
-    w.businesses["bakery"] = [biz("osm:node/1", "Shop 1", email="s1@shop.in")]
+    w.businesses["bakery"] = [w.on_its_site("osm:node/1", "Shop 1", "s1@shop.in")]
     a = Analyst(w.store, w.mailer, fetch_businesses=w.fetch, inspect=w.inspect, find_leads=w.find_leads,
                 write_draft=nothing, categories=["bakery"])
     await a.tick(EVENING)
@@ -211,7 +227,7 @@ async def test_the_app_keeps_answering_while_drafts_are_written(w):
     import asyncio
     import time
 
-    w.businesses["bakery"] = [biz("1", "Shop One", email="a@one.in")]
+    w.businesses["bakery"] = [w.on_its_site("1", "Shop One", "a@one.in")]
     a = w.analyst()
     await a.tick(EVENING)
     a.write_draft = lambda lead: time.sleep(0.3) or {"subject": "s", "body": "b"}
@@ -230,8 +246,8 @@ async def test_the_app_keeps_answering_while_drafts_are_written(w):
 
 
 async def test_large_companies_and_addresses_already_mailed_are_passed_over(w):
-    w.businesses["bakery"] = [biz("1", "TGIF", email="hi@tgif.in"), biz("2", "Good Bakes", email="franchise@goodbakes.in"),
-                              biz("3", "Sri Bakery Jayanagar", email="sri@bakery.in"), biz("4", "New Bakery", email="new@bakery.in")]
+    w.businesses["bakery"] = [w.on_its_site("1", "TGIF", "hi@tgif.in"), w.on_its_site("2", "Good Bakes", "franchise@goodbakes.in"),
+                              w.on_its_site("3", "Sri Bakery Jayanagar", "sri@bakery.in"), w.on_its_site("4", "New Bakery", "new@bakery.in")]
     old = w.mailer.draft(email="sri@bakery.in", company="Sri Bakery", subject="s", body="b")
     w.mailer.reject(old["id"])   # turned down once: the same address isn't written to again
     a = w.analyst()

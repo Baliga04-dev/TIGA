@@ -8,6 +8,7 @@ from pydantic import BaseModel
 import config
 import deals
 import devbot
+import goahead
 import jobs
 import rnd
 import reports
@@ -33,7 +34,7 @@ def preview_report() -> dict:
     report = reports.build_daily_report(
         scorecard=mailer.scorecard(), followups_due=len(mailer.followups_due()), issues=store.list_issues(),
         cycle=None, sync=None, today=datetime.date.today(),
-        money=deals.money_summary(store.list_deals(), today=datetime.date.today()),
+        money=deals.money_summary(store.list_deals(), today=datetime.date.today()), went_ahead=goahead.report(store),
     )
     return {"ok": True, **report}
 
@@ -67,6 +68,27 @@ def transition_issue(issue_id: int, body: TransitionIn) -> dict:
         store.add_reminder(f"{issue['title']}" + (f". First step: {step}" if step else ""),
                            (tomorrow + datetime.timedelta(days=1)).isoformat())
     return {"ok": True, "issue": issue}
+
+
+class GoAheadIn(BaseModel):
+    on: bool
+
+
+def _goahead() -> dict:
+    store = services.get_store()
+    return {"ok": True, "on": goahead.enabled(store), "items": goahead.went_ahead(store)[:20]}
+
+
+@router.get("/goahead")
+def goahead_status() -> dict:
+    """Whether small improvements to Tiga go ahead without asking, and the ones that did."""
+    return _goahead()
+
+
+@router.post("/goahead")
+def goahead_set(body: GoAheadIn) -> dict:
+    goahead.set_enabled(services.get_store(), body.on)
+    return _goahead()
 
 
 class DevRunIn(BaseModel):

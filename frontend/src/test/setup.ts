@@ -9,7 +9,7 @@ globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
   nodeFetch(typeof input === 'string' && input.startsWith('/') ? `http://localhost:3000${input}` : input, init)) as typeof fetch
 
 // The whole suite runs in parallel jsdom workers; under that load a first render can take over the 1 s default.
-configure({ asyncUtilTimeout: 4000 })
+configure({ asyncUtilTimeout: 12_000 })
 
 // jsdom does not implement layout APIs.
 Element.prototype.scrollIntoView = vi.fn()

@@ -246,6 +246,7 @@ def _rnd(store: Store, local: datetime) -> dict:
 
 def _dev(store: Store) -> dict:
     import devbot
+    import goahead
 
     bot = devbot.DevBot(store).status()
     waiting = sum(1 for i in store.list_issues("approved") if i["kind"] in ("bug", "improvement"))
@@ -253,11 +254,13 @@ def _dev(store: Store) -> dict:
     if not bot["ready"]:
         return {"stopped": "off", "next": "Needs GITHUB_REPOSITORY and GITHUB_TOKEN in tiga/.env", "pile": pile}
     if not waiting:
-        line = "Waits for a change you approve on the Crew page"
+        line = "Waits for a change you approve, or a small one that needs no yes"
+        line = line if goahead.enabled(store) else "Waits for a change you approve on the Crew page"
     elif bot["runs_today"] >= bot["daily_limit"]:
         line = f"Used its {count(bot['daily_limit'], 'run')} for today, so tomorrow"
     else:
-        line = "Takes the next one with the daily run" if bot["auto"] else "Starts when you press build on the Crew page"
+        with_the_day = bot["auto"] or goahead.next_up(store) is not None
+        line = "Takes the next one with the daily run" if with_the_day else "Starts when you press build on the Crew page"
     return {"pile": pile, "next": line}
 
 

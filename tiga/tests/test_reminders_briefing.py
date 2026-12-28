@@ -77,6 +77,19 @@ async def test_briefing_lists_what_needs_doing_and_survives_no_weather():
     assert out["text"].startswith("Good morning, Adithya.")
 
 
+async def test_the_briefing_asks_for_one_days_mails_and_not_for_the_whole_backlog():
+    store, mailer = services.get_store(), services.get_mailer()
+    now = datetime(2026, 10, 22, 8, 0, tzinfo=IST)
+    rows = [mailer.draft(email=f"a{i}@shop{i}.in", company=f"Shop {i}", subject="Hi", body="x") for i in range(9)]
+    for row in rows:
+        store.update_outreach(row["id"], edited_by="owner")
+    todo = lambda out: out["cards"][0]["lines"]   # noqa: E731
+    assert "5 mails to read and approve in one go" in todo(await briefing.build(store, mailer, now, weather=None))
+    for row in rows[:5]:
+        mailer.approve(row["id"])
+    assert not any("approve" in line for line in todo(await briefing.build(store, mailer, now, weather=None)))
+
+
 async def test_weather_card_from_open_meteo(http):
     http.add("api.open-meteo.com", json={"daily": {"weather_code": [61], "temperature_2m_max": [28.4],
                                                      "temperature_2m_min": [19.6], "precipitation_probability_max": [70]}})

@@ -19,6 +19,8 @@ export function Batches({ batches, selected, onSelect, onDone, onError }: {
   const shown = batches.filter((b) => b.drafted > 0 || b.sent > 0);
   if (shown.length < 2) return null;
   const current = shown.find((b) => b.niche === selected) ?? null;
+  const heldBack = current?.held ?? 0;
+  const ready = (current?.drafted ?? 0) - heldBack;
 
   const act = async (kind: 'approve' | 'reject', b: Batch) => {
     setBusy(true);
@@ -53,25 +55,28 @@ export function Batches({ batches, selected, onSelect, onDone, onError }: {
           <p>
             {current.label}: {current.drafted} waiting, {current.sent} sent, {current.replies} {current.replies === 1 ? 'reply' : 'replies'}
             {current.interested > 0 && `, ${current.interested} interested`}.
+            {heldBack > 0 && ` ${heldBack} of them held back until you check the address.`}
           </p>
           {current.drafted > 0 && (asking ? (
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <span>
                 {asking === 'approve'
-                  ? `Approve all ${current.drafted}? They still go out a few a day, within the daily limit.`
+                  ? `Approve ${ready}? They still go out a few a day, within the daily limit.`
                   : `Reject all ${current.drafted}?`}
               </span>
               <button className={asking === 'approve' ? 'btn btn-success btn-sm' : 'btn btn-danger btn-sm'} disabled={busy}
                 onClick={() => act(asking, current)}>
-                Yes, {asking} {current.drafted}
+                Yes, {asking} {asking === 'approve' ? ready : current.drafted}
               </button>
               <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => setAsking(null)}>Cancel</button>
             </div>
           ) : (
             <div className="mt-2 flex flex-wrap gap-2">
-              <button className="btn btn-success btn-sm" onClick={() => setAsking('approve')}>
-                <Check className="size-4" aria-hidden="true" /> Approve all {current.drafted}
-              </button>
+              {ready > 0 && (
+                <button className="btn btn-success btn-sm" onClick={() => setAsking('approve')}>
+                  <Check className="size-4" aria-hidden="true" /> Approve {heldBack ? ready : `all ${ready}`}
+                </button>
+              )}
               <button className="btn btn-secondary btn-sm" onClick={() => setAsking('reject')}>
                 <X className="size-4" aria-hidden="true" /> Reject all {current.drafted}
               </button>

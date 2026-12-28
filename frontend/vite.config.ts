@@ -18,7 +18,8 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}'],
     css: false,
-    testTimeout: 20_000, // whole pages render here, and ship.py runs every file at once on a laptop
+    maxWorkers: 5, // one worker per core starves the first render of each page on a busy laptop
+    testTimeout: 45_000, // whole pages render here, and ship.py runs every file at once on a laptop
   },
   server: {
     port: Number(process.env.TIGA_WEB_PORT ?? 3000),

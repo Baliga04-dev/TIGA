@@ -26,7 +26,7 @@ ISSUE_FLOW = {
     "open": {"triaged", "approved", "rejected"},
     "triaged": {"approved", "rejected"},
     "approved": {"in_progress", "rejected"},
-    "in_progress": {"pr_open", "approved"},
+    "in_progress": {"pr_open", "approved", "triaged"},   # triaged: it went ahead unasked and needs the owner after all
     "pr_open": {"tested", "in_progress", "rejected"},
     "tested": {"done", "in_progress"},
     "done": set(),
@@ -90,6 +90,12 @@ CREATE TABLE IF NOT EXISTS touches (
     id INTEGER PRIMARY KEY AUTOINCREMENT, contact_id INTEGER NOT NULL, channel TEXT NOT NULL,
     direction TEXT NOT NULL, kind TEXT NOT NULL, outcome TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',
     at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS dms (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, prospect_id INTEGER NOT NULL UNIQUE, handle TEXT NOT NULL,
+    finding TEXT NOT NULL, page TEXT NOT NULL DEFAULT '', message TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'ready',
+    contact_id INTEGER, touch_id INTEGER, sent_at TEXT NOT NULL DEFAULT '', answered_at TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS owner_interviews (
     id INTEGER PRIMARY KEY AUTOINCREMENT, contact_id INTEGER, business TEXT NOT NULL DEFAULT '',
@@ -194,6 +200,8 @@ class Store:
             for name in ("pr_url", "dev_note"):   # databases created before the Dev bot
                 if name not in columns:
                     self._db.execute(f"ALTER TABLE issues ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
+            if "auto" not in columns:   # databases created before small improvements went ahead without asking
+                self._db.execute("ALTER TABLE issues ADD COLUMN auto INTEGER NOT NULL DEFAULT 0")
             columns = {row["name"] for row in self._db.execute("PRAGMA table_info(outreach)")}
             for name in ("edited_by", "edit_note"):   # databases created before Nera, the mail editor
                 if name not in columns:
@@ -329,6 +337,11 @@ class Store:
                 self._db.execute("UPDATE issues SET pr_url = ? WHERE id = ?", (pr_url, issue_id))
             if dev_note is not None:
                 self._db.execute("UPDATE issues SET dev_note = ? WHERE id = ?", (dev_note[:2000], issue_id))
+
+    def set_issue_auto(self, issue_id: int, on: bool) -> None:
+        """Whether this one went ahead without the owner's yes (goahead.py)."""
+        with self._lock, self._db:
+            self._db.execute("UPDATE issues SET auto = ? WHERE id = ?", (int(on), issue_id))
 
     def get_issue(self, issue_id: int) -> dict:
         with self._lock:
@@ -661,6 +674,43 @@ class Store:
             self._db.execute("UPDATE contacts SET updated_at = ? WHERE id = ?", (_now(), contact_id))
             row = self._db.execute("SELECT * FROM touches WHERE id = ?", (cur.lastrowid,)).fetchone()
         return dict(row)
+
+    def delete_touch(self, touch_id: int) -> None:
+        with self._lock, self._db:
+            self._db.execute("DELETE FROM touches WHERE id = ?", (touch_id,))
+
+    # --- the Instagram test (rules live in instagram.py) -----------------------------
+    _DM_FIELDS = {"message", "status", "contact_id", "touch_id", "sent_at", "answered_at"}
+
+    def add_dm(self, *, prospect_id: int, handle: str, finding: str, page: str, message: str) -> dict:
+        with self._lock, self._db:
+            cur = self._db.execute(
+                "INSERT INTO dms (prospect_id, handle, finding, page, message, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (prospect_id, handle, finding, page, message, _now(), _now()))
+            self._write_audit("system", "dm.add", "dm", str(cur.lastrowid), handle)
+        return self.get_dm(cur.lastrowid)
+
+    def update_dm(self, dm_id: int, **fields) -> dict:
+        unknown = set(fields) - self._DM_FIELDS
+        if unknown:
+            raise ValueError(f"unknown dm fields: {sorted(unknown)}")
+        with self._lock, self._db:
+            self._db.execute(f"UPDATE dms SET {', '.join(f'{k} = ?' for k in [*fields, 'updated_at'])} WHERE id = ?",
+                             [*fields.values(), _now(), dm_id])
+            if "status" in fields:
+                self._write_audit("user", "dm.status", "dm", str(dm_id), fields["status"])
+        return self.get_dm(dm_id)
+
+    def get_dm(self, dm_id: int) -> dict:
+        with self._lock:
+            row = self._db.execute("SELECT * FROM dms WHERE id = ?", (dm_id,)).fetchone()
+        if row is None:
+            raise KeyError(f"no dm {dm_id}")
+        return dict(row)
+
+    def list_dms(self) -> list[dict]:
+        with self._lock:
+            return [dict(r) for r in self._db.execute("SELECT * FROM dms ORDER BY id")]
 
     def list_touches(self, contact_id: int | None = None, *, since: str = "", until: str = "") -> list[dict]:
         """Touches oldest first, each with its contact's source; filtered by contact and by time when given."""
@@ -1009,6 +1059,7 @@ class Store:
                     self._db.execute("UPDATE audit_log SET detail = REPLACE(detail, ?, '[erased]') WHERE instr(detail, ?)",
                                      (text, text))
             for pid in prospect_ids:
+                self._db.execute("DELETE FROM dms WHERE prospect_id = ?", (pid,))
                 self._db.execute("DELETE FROM prospects WHERE id = ?", (pid,))
             counts = {"contacts": len(contact_ids), "mails": mails, "shops": len(prospect_ids)}
             self._write_audit("user", "person.erase", "person", "[erased]", json.dumps(counts))

@@ -156,4 +156,20 @@ describe('Settings', () => {
     await user.click(screen.getByRole('button', { name: /new pairing code/i }))
     await waitFor(() => expect(renewed).toHaveLength(1))
   })
+
+  it('lists the small improvements that went ahead and lets the owner switch that off', async () => {
+    mock.get('/goahead', { ok: true, on: true, items: [
+      { id: 41, title: 'Show the area on each shop', status: 'pr_open', pr_url: 'https://github.com/o/r/pull/9', dev_note: '', updated_at: 'x' },
+    ] })
+    const asked = mock.record('/goahead', { ok: true, on: false, items: [] })
+    renderApp('/settings')
+    const box = await screen.findByRole('checkbox', { name: /let small improvements go ahead without asking me/i })
+    expect(box).toBeChecked()
+    const list = screen.getByRole('list', { name: 'Went ahead without asking' })
+    expect(within(list).getByText(/waiting for you to merge/)).toBeInTheDocument()
+    expect(within(list).getByRole('link', { name: /see the change for #41/i })).toHaveAttribute('href', 'https://github.com/o/r/pull/9')
+    await userEvent.click(box)
+    await waitFor(() => expect(box).not.toBeChecked())
+    expect(asked).toEqual([{ on: false }])
+  })
 })

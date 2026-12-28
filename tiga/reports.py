@@ -14,7 +14,8 @@ _TAG = {"red": "[RED]", "amber": "[ACTION]", "green": "[OK]"}
 
 
 def build_daily_report(*, scorecard: dict, followups_due: int, issues: list[dict], cycle: dict | None,
-                       sync: dict | None, today: date, money: dict | None = None) -> dict:
+                       sync: dict | None, today: date, money: dict | None = None,
+                       went_ahead: list[str] = ()) -> dict:
     card = scorecard
     problems = []
     if cycle is not None and not cycle.get("ok", True):
@@ -24,6 +25,7 @@ def build_daily_report(*, scorecard: dict, followups_due: int, issues: list[dict
     needs_you = card["awaiting_approval"] > 0 or followups_due > 0
     status = "red" if problems else "amber" if needs_you else "green"
 
+    bounces = [f"{b['label']} {b['bounced']} of {b['sent']}" for b in card.get("by_source", []) if b["sent"]]
     lines = [
         f"Tiga daily report, {today.isoformat()}",
         f"Status: {status.upper()}" + (f" ({', '.join(problems)})" if problems else ""),
@@ -35,7 +37,9 @@ def build_daily_report(*, scorecard: dict, followups_due: int, issues: list[dict
         f"{card['unsubscribed']} unsubscribed, {card['bounced']} bounced)",
         f"Follow-ups sent: {card['followups_sent']}",
         f"Follow-ups due: {followups_due}",
+        *([f"Bounces by where the address came from: {'. '.join(bounces)}."] if bounces else []),
         f"Waiting for your approval: {card['awaiting_approval']}",
+        *([f"Held back until you check the address: {card['held']}"] if card.get("held") else []),
         "Pipeline: " + (", ".join(f"{name} {n}" for name, n in sorted(card["pipeline"].items())) or "empty"),
         "",
     ]
@@ -48,6 +52,8 @@ def build_daily_report(*, scorecard: dict, followups_due: int, issues: list[dict
             f"Paid this month: Rs {money['paid_this_month']:,}",
             "",
         ]
+    if went_ahead:
+        lines += ["WENT AHEAD WITHOUT ASKING (small and reversible)", *[f"- {line}" for line in went_ahead], ""]
     lines.append("SYSTEM")
     if cycle is not None:
         checks = cycle.get("tester", {}).get("checks", [])

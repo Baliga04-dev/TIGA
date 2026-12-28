@@ -563,3 +563,12 @@ def test_cold_email_is_not_written_off_after_a_handful_of_tries(store):
         store.update_outreach(row["id"], status="sent", sent_at=NOON.isoformat())
     cold = next(c for c in marketing.weekly_report(store, NOON.date())["channels"] if c["id"] == "cold_email")
     assert cold["retire"]
+
+
+def test_the_weekly_report_lists_bounces_by_where_the_address_came_from(store):
+    rows = [{"label": "On the shop's own website", "sent": 6, "bounced": 0, "held": False, "waiting": 67},
+            {"label": "Only on OpenStreetMap", "sent": 5, "bounced": 2, "held": True, "waiting": 32}]
+    marketing.run_weekly(store, send=Mailbox(), to="", today=NOON.date(), by_source=rows)
+    body = store.list_reports("marketing")[0]["body"]
+    assert "- On the shop's own website: 0 of 6 bounced\n" in body
+    assert "- Only on OpenStreetMap: 2 of 5 bounced; 32 held back until you check the address" in body
