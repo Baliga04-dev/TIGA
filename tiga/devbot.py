@@ -74,7 +74,7 @@ async def project_tests(workdir: str, frontend: bool, sandboxed: bool = False) -
     steps = [("backend tests", [str(git_ops.PROJECT_ROOT / "tiga" / ".venv" / "bin" / "python"), "-m", "pytest", "-q", "-x",
                                 "--no-header"], root / "tiga")]
     if frontend:
-        node = 'source "$HOME/.nvm/nvm.sh" >/dev/null 2>&1; npx vitest run --maxWorkers=4 && npx tsc --noEmit && npx eslint . --max-warnings 0'
+        node = 'source "$HOME/.nvm/nvm.sh" >/dev/null 2>&1; npx vitest run && npx tsc --noEmit && npx eslint . --max-warnings 0'
         steps.append(("frontend tests", ["bash", "-lc", node], root / "frontend"))
     for name, cmd, cwd in steps:
         try:
