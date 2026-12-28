@@ -49,7 +49,7 @@ AGENTS = (
     Agent("nera", "Nera", "ನೇರ", "straight", "Mail editor", "Checks every mail against the shop's website and rewrites it", "clients"),
     Agent("mailer", "Anche", "ಅಂಚೆ", "post", "Mailer", "Sends approved mails and reads the replies", "clients"),
     Agent("rnd", "Shodha", "ಶೋಧ", "search", "Research bot", "Looks for what would win clients or improve Tiga", "tiga"),
-    Agent("dev", "Shilpi", "ಶಿಲ್ಪಿ", "sculptor", "Dev bot", "Builds approved changes as draft pull requests", "tiga"),
+    Agent("dev", "Shilpi", "ಶಿಲ್ಪಿ", "sculptor", "Dev bot", "Builds approved changes, and small ones by itself", "tiga"),
     Agent("tester", "Satya", "ಸತ್ಯ", "truth", "Tester", "Runs Tiga's tests and says what is broken", "tiga"),
     Agent("manager", "Varadi", "ವರದಿ", "report", "Manager", "Runs the day and writes your daily report", "tiga"),
 )

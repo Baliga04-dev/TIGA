@@ -101,7 +101,7 @@ describe('Crew', () => {
     mock.get('/audit', { ok: true, items: [] })
     const sent = mock.record('/dev/run', { ok: true, started: true })
     renderApp('/crew')
-    expect(await screen.findByText(/never touches main and never merges/)).toBeInTheDocument()
+    expect(await screen.findByText(/pull request for you to merge/)).toBeInTheDocument()
     await userEvent.click(await screen.findByRole('button', { name: /let the dev bot build it #7/i }))
     expect(sent).toEqual([{ issue_id: 7 }])
     expect(await screen.findByText(/The Dev bot started on #7/)).toBeInTheDocument()

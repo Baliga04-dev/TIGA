@@ -17,6 +17,17 @@ if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
   exit 0
 fi
 
+# Small improvements are merged on GitHub while Tiga runs (tiga/goahead.py) and come into use here, at the next start. Only
+# those: a plain fast-forward of a clean main in which every merge is the Dev bot's. Offline or in doubt, start what is here.
+catch_up() {
+  cd "$root" || return 0
+  [[ "$(git rev-parse --abbrev-ref HEAD 2>/dev/null)" == main && -z "$(git status --porcelain 2>/dev/null)" ]] || return 0
+  timeout 20 git fetch -q origin main 2>/dev/null || return 0
+  if git log --first-parent --format=%s HEAD..origin/main | grep -qvE '^Merge pull request #[0-9]+ from [^/ ]+/tiga/dev-'; then return 0; fi
+  git merge -q --ff-only origin/main 2>/dev/null || return 0
+}
+(catch_up)
+
 [[ -f "$state/tiga.log" ]] && mv -f "$state/tiga.log" "$state/tiga.log.1"
 echo "$(date '+%F %T') starting Tiga" >"$state/tiga.log"
 "${TIGA_START:-$root/start_dev.sh}" >>"$state/tiga.log" 2>&1 9>&-

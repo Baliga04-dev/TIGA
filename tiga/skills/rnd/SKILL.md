@@ -12,7 +12,7 @@ Every week, on any day the owner has fewer than 3 suggestions left to decide on,
 4. Learns from the board: more like what the owner approved or finished, nothing like what was rejected.
 5. Saves the report in Tiga (Reports page) and emails it when Gmail is connected.
 
-It proposes. A small, sourced improvement (effort S) to how Tiga finds, sorts or shows things goes ahead without asking, is built as a draft pull request and is listed in the reports; the owner can switch that off in Settings. Everything else waits for a yes: money, prices, mail, contacting people, the public website, sign-ins. It never changes code, skills or settings itself.
+It proposes. A small, sourced improvement (effort S) to how Tiga finds, sorts or shows things goes ahead without asking, is built, tested and listed in the reports, and Tiga merges it when it only changes what is shown; the owner can switch that off in Settings. Everything else waits for a yes: money, prices, mail, contacting people, the public website, sign-ins. It never changes code, skills or settings itself.
 
 ## Goals
 - Win paying clients for websites, booking/ordering apps and photo editing among local shops in Bengaluru (restaurants, cafés, bakeries, salons, clinics, schools, clothing, hotels, electronics).

@@ -15,7 +15,7 @@ Words used in Tiga's code, UI and docs. Use these names; don't invent synonyms.
 - **Offer**: something to propose besides a website (founding shop, monthly plan, service pages, WhatsApp Business setup), in words to say and without an amount (`offers.py`). The owner sets the price on the rate card.
 - **Founding shop**: one of three shops that get a founding price in return for a few honest lines and permission to show the work.
 - **Suggestion**: an R&D bot proposal the owner has not said yes or no to yet (an `improvement` for the Dev bot or an `idea` for the owner).
-- **Went ahead**: a small Suggestion to Tiga itself that needed no yes (`goahead.py`). It ends as a draft pull request, and the reports list it.
+- **Went ahead**: a small Suggestion to Tiga itself that needed no yes (`goahead.py`). Tiga merges the ones that only change what it shows; the rest wait as a draft pull request. The reports list them all.
 - **Suppression**: an address or domain that must never be emailed again (STOP, unsubscribe, decline, bounce). Permanent.
 - **Deal**: a Prospect or reply that has turned into a possible paid job; moves interested -> call_booked -> proposal_sent -> won/lost -> in_progress -> delivered -> paid.
 - **Proposal**: the one-page scope, price, timeline and 50% advance terms sent to a Deal.

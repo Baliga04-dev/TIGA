@@ -6,7 +6,8 @@ moves it to in_progress and, in a throwaway git worktree on a new `tiga/dev-<id>
   2. runs the tests itself (backend always, frontend too when frontend files changed);
   3. commits, scans the new commit for secrets, pushes that branch and opens a draft pull request.
 An issue that went ahead without the owner's yes (goahead.py) is held to more: its files and new code are checked before
-any of it runs, its tests run in a sandbox, and if anything is off it goes back to the owner as an open suggestion.
+any of it runs, its tests run in a sandbox, and if anything is off it goes back to the owner as an open suggestion. When
+`goahead.may_merge` finds nothing against it either, Tiga merges that one itself; every other pull request is the owner's.
 On success the issue is pr_open with its `pr_url`; on any failure it goes back to approved with the reason in
 `dev_note` and nothing is pushed. The worktree is always removed and the owner's checkout is never touched.
 Needs GITHUB_REPOSITORY and GITHUB_TOKEN; at most DAILY_RUNS runs a day; one run at a time.
@@ -42,7 +43,8 @@ _SYSTEM = (
 
 Agent = Callable[[str, str], Awaitable[dict]]
 Tests = Callable[[str, bool], Awaitable[dict]]
-Publish = Callable[[str, str, str], Awaitable[dict]]
+Publish = Callable[..., Awaitable[dict]]        # (branch, title, body, draft=True)
+Merge = Callable[[str, str, str, str], Awaitable[dict]]   # (pr_url, branch, tested commit, the main it was tested on)
 
 
 def _slug(title: str) -> str:
@@ -89,8 +91,8 @@ async def project_tests(workdir: str, frontend: bool, sandboxed: bool = False) -
     return {"ok": True, "detail": "tests passed"}
 
 
-async def github_publish(branch: str, title: str, body: str) -> dict:
-    """Push the branch (only ever a tiga/dev-* branch) and open a draft pull request against main."""
+async def github_publish(branch: str, title: str, body: str, draft: bool = True) -> dict:
+    """Push the branch (only ever a tiga/dev-* branch) and open a pull request against main."""
     import httpx
 
     if not branch.startswith("tiga/dev-"):
@@ -106,7 +108,7 @@ async def github_publish(branch: str, title: str, body: str) -> dict:
             r = await client.post(f"https://api.github.com/repos/{repo}/pulls",
                                   headers={"Authorization": f"Bearer {config.GITHUB_TOKEN}",
                                            "Accept": "application/vnd.github+json"},
-                                  json={"title": title, "head": branch, "base": base, "body": body, "draft": True})
+                                  json={"title": title, "head": branch, "base": base, "body": body, "draft": draft})
         if r.status_code < 300:
             return {"ok": True, "pr_url": r.json().get("html_url", compare), "branch": branch}
         detail = f"GitHub said {r.status_code}"
@@ -116,12 +118,39 @@ async def github_publish(branch: str, title: str, body: str) -> dict:
     return {"ok": True, "pr_url": compare, "branch": branch, "note": f"{detail}; open the pull request from this link"}
 
 
+async def github_merge(pr_url: str, branch: str, commit: str, base: str) -> dict:
+    """Merge one small improvement: exactly the commit that was tested, onto exactly the main it was tested on."""
+    import httpx
+
+    repo, number = config.GITHUB_REPOSITORY, pr_url.rsplit("/", 1)[-1]
+    if not branch.startswith("tiga/dev-") or pr_url != f"https://github.com/{repo}/pull/{number}" or not number.isdecimal():
+        return {"ok": False, "error": "there is no pull request to merge"}
+    api = f"https://api.github.com/repos/{repo}"
+    try:
+        async with httpx.AsyncClient(timeout=30, headers={"Authorization": f"Bearer {config.GITHUB_TOKEN}",
+                                                          "Accept": "application/vnd.github+json"}) as client:
+            main = await client.get(f"{api}/git/ref/heads/{config.GITHUB_BRANCH}")
+            if main.status_code != 200 or main.json()["object"]["sha"] != base:
+                return {"ok": False, "error": "Tiga's code changed while this was being tested"}
+            for wait in (2, 4, 8, 0):   # GitHub needs a moment to see that a new pull request can be merged
+                r = await client.put(f"{api}/pulls/{number}/merge", json={"merge_method": "merge", "sha": commit})
+                if r.status_code != 405 or not wait:
+                    break
+                await asyncio.sleep(wait)
+            if r.status_code != 200:
+                return {"ok": False, "error": f"GitHub said {r.status_code}"}
+            await client.delete(f"{api}/git/refs/heads/{branch}")
+    except (httpx.HTTPError, ValueError, KeyError) as exc:
+        return {"ok": False, "error": f"GitHub didn't answer properly: {type(exc).__name__}"}
+    return {"ok": True}
+
+
 class DevBot:
     def __init__(self, store, *, agent: Agent | None = None, run_tests: Tests | None = None,
-                 publish: Publish | None = None, fetch: Callable[[], bool] | None = None):
+                 publish: Publish | None = None, fetch: Callable[[], bool] | None = None, merge: Merge | None = None):
         self.store = store
         self.agent, self.run_tests, self.publish = agent or claude_agent, run_tests or project_tests, publish or github_publish
-        self.fetch = fetch or self._fetch_main
+        self.fetch, self.merge = fetch or self._fetch_main, merge or github_merge
 
     def _runs_key(self) -> str:
         return f"dev.runs.{date.today().isoformat()}"
@@ -161,12 +190,13 @@ class DevBot:
                 except Exception as exc:   # anything unexpected still hands the issue back
                     out = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
                 if out["ok"]:
-                    shift.did(f"Opened a draft pull request for {what}")
+                    shift.did(f"Built, tested and merged {what}" if out["merged"] else f"Opened a draft pull request for {what}")
                 else:
                     shift.failed(f"Handed back {what}: {out['error']}")
             if out["ok"]:
                 self.store.set_issue_dev(issue["id"], pr_url=out["pr_url"], dev_note=out.get("summary", ""))
-                self.store.transition_issue(issue["id"], "pr_open", actor="dev")
+                for status in ("pr_open", "tested", "done") if out["merged"] else ("pr_open",):
+                    self.store.transition_issue(issue["id"], status, actor="dev")
             else:
                 asks = f"I tried this on my own and stopped: {out['error']}" if issue["auto"] else out["error"]
                 self.store.set_issue_dev(issue["id"], dev_note=asks)
@@ -234,14 +264,25 @@ class DevBot:
             if problem:
                 return {"ok": False, "error": f"Refused to push: {problem}"}
             asked = "\n\nThis one went ahead without asking first, as a small and reversible improvement." if issue["auto"] else ""
-            body = f"Closes Tiga issue #{issue['id']}.{asked}\n\n{summary}\n\nTests: {tests['detail']}. Review before merging; Tiga never merges."
-            shift.now(f"Opening a draft pull request for #{issue['id']}")
-            published = await self.publish(branch, issue["title"], body)
+            start, commit_id = (_git(work, "rev-parse", ref).stdout.strip() for ref in ("HEAD~1", "HEAD"))
+            wait = "" if issue["auto"] and goahead.enabled(self.store) else "Review before merging"
+            wait = wait or goahead.may_merge(_git(work, "diff", "--no-renames", "--no-ext-diff", start, commit_id).stdout)
+            ends = "Tiga merges this one itself" if not wait else f"Waiting for you to merge: {wait}" if issue["auto"] else wait
+            body = f"Closes Tiga issue #{issue['id']}.{asked}\n\n{summary}\n\nTests: {tests['detail']}. {ends}."
+            shift.now(f"Opening a {'draft ' if wait else ''}pull request for #{issue['id']}")
+            published = await self.publish(branch, issue["title"], body, **({} if wait else {"draft": False}))
             if not published["ok"]:
                 keep_branch = True   # committed and tested: the owner can push it by hand
                 return {"ok": False, "error": f"{published['error']}. The branch {branch} is ready locally."}
-            keep_branch = True
-            return {"ok": True, "pr_url": published["pr_url"], "branch": branch, "summary": summary,
+            merged = {"ok": False}
+            if not wait:
+                shift.now(f"Merging #{issue['id']}")
+                merged = await self.merge(published["pr_url"], branch, commit_id, start)
+                wait = merged.get("error", "")
+            keep_branch = not merged["ok"]
+            if issue["auto"] and wait:
+                summary = f"Waiting for you to merge: {wait}. {summary}"
+            return {"ok": True, "pr_url": published["pr_url"], "branch": branch, "summary": summary, "merged": merged["ok"],
                     "files": changed, "note": published.get("note", "")}
         finally:
             _git(root, "worktree", "remove", "--force", str(work))

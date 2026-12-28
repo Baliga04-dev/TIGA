@@ -31,7 +31,7 @@ from store import Store
 MAX_PROPOSALS = 5
 MANUAL_PER_DAY = 2
 TOP_UP_BELOW = 3   # so clearing the list brings new ideas the next day, and ignoring it doesn't pile them up
-MAP_CHARS, MAP_COMMITS = 16_000, 30
+MAP_CHARS, MAP_COMMITS = 20_000, 30
 KINDS = {"improvement", "idea"}
 LIKED = {"approved", "in_progress", "pr_open", "tested", "done"}
 OPEN = {"open", "triaged"}

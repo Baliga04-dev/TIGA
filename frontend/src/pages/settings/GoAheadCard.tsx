@@ -4,7 +4,7 @@ import { api } from '../../services/api';
 import type { GoAhead } from '../../types';
 
 const STATE: Record<string, string> = {
-  approved: 'to be built', in_progress: 'being built', pr_open: 'built, waiting for you to merge', tested: 'merged', done: 'done',
+  approved: 'to be built', in_progress: 'being built', pr_open: 'built, waiting for you to merge', tested: 'merged', done: 'merged',
   rejected: 'rejected',
 };
 
@@ -40,8 +40,9 @@ export function GoAheadCard() {
           <span>
             <span className="font-medium">Let small improvements go ahead without asking me</span>
             <span className="mt-1 block text-ink-2">
-              Only small changes to how Tiga finds, sorts and shows things. One a night is built and tested, and the daily
-              report tells you. You still merge it. Anything about mail, contacting people, money, prices, your website or
+              Only small changes to Tiga itself. One a night is built and tested, and the daily report tells you. Tiga merges
+              it when it only changes what a page or report shows, and it is in use from the next start. A change to how
+              shops are found or chosen waits for you to merge. Anything about mail, contacting people, money, prices, your website or
               sign-ins always asks first.
             </span>
           </span>
