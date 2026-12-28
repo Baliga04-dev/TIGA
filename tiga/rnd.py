@@ -12,7 +12,8 @@ Interface:
   default_research() -> the owner's Claude (web search and fetch only), or None when Claude is not available
   status(store) -> last run, manual runs left today, latest report
 
-It proposes; it never changes code or skills, and never approves anything. `research` is a callable
+It proposes. Small, sourced changes to Tiga itself go ahead without a yes when goahead.py lets them (and are listed in the
+report); everything else waits for the owner. It never changes code or skills itself. `research` is a callable
 (system, prompt) -> text, so tests never touch the network. See docs/specs/research-bot.md.
 """
 from __future__ import annotations
@@ -23,12 +24,13 @@ import subprocess
 from datetime import date, datetime, timezone
 from typing import Callable
 
+import goahead
 from store import Store
 
 MAX_PROPOSALS = 5
 MANUAL_PER_DAY = 2
 TOP_UP_BELOW = 3   # so clearing the list brings new ideas the next day, and ignoring it doesn't pile them up
-MAP_CHARS, MAP_COMMITS = 14_000, 30
+MAP_CHARS, MAP_COMMITS = 16_000, 30
 KINDS = {"improvement", "idea"}
 LIKED = {"approved", "in_progress", "pr_open", "tested", "done"}
 OPEN = {"open", "triaged"}
@@ -267,7 +269,8 @@ def run(store: Store, *, context: dict, guide: str, research: Research | None, s
     for n in numbers:
         store.open_issue("improvement", n["title"], dedupe_key=n["key"], source="rnd", body=n["body"])
     for p in found:
-        store.open_issue(p["kind"], p["title"], dedupe_key=f"rnd:{_slug(p['title'])}", source="rnd", body=_body(p))
+        issue = store.open_issue(p["kind"], p["title"], dedupe_key=f"rnd:{_slug(p['title'])}", source="rnd", body=_body(p))
+        p["ahead"] = goahead.take(store, p, issue)
 
     kind = kind or ("research" if manual else "weekly")
     key = report_key or today.isoformat()
@@ -285,7 +288,8 @@ def run(store: Store, *, context: dict, guide: str, research: Research | None, s
     for n in numbers:
         lines.append(f"- [numbers] {n['title']}: {n['body']}")
     for p in found:
-        lines += [f"- [{p['kind']}, {p['effort']}] {p['title']}", f"  Why: {p['why']}", f"  Benefit: {p['benefit']}",
+        lines += [f"- [{p['kind']}, {p['effort']}] {p['title']}"
+                  + (" (going ahead without asking: small and reversible)" if p["ahead"] else ""), f"  Why: {p['why']}", f"  Benefit: {p['benefit']}",
                   f"  First step: {p['first_step']}", "  Sources: " + ", ".join(p["sources"])]
     if not numbers and not found:
         lines.append("- None this time.")

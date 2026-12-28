@@ -4,6 +4,7 @@ import { PageHeader, Toast } from '../components/ui';
 import { WeekPanel } from './marketing/Week';
 import { NetworkPanel } from './marketing/Network';
 import { WalkInsPanel } from './marketing/WalkIns';
+import { InstagramPanel } from './marketing/Instagram';
 import { OffersPanel } from './marketing/Offers';
 import { ContactsPanel } from './marketing/Contacts';
 import { InterviewsPanel } from './marketing/Interviews';
@@ -13,6 +14,7 @@ const TABS = [
   { id: 'week', label: 'This week' },
   { id: 'network', label: 'My network' },
   { id: 'walk-ins', label: 'Walk-ins' },
+  { id: 'instagram', label: 'Instagram' },
   { id: 'offers', label: 'Offers' },
   { id: 'contacts', label: 'Contacts' },
   { id: 'interviews', label: 'Interviews' },
@@ -65,6 +67,7 @@ export function Marketing() {
         {tab === 'week' && <WeekPanel onToast={setToast} />}
         {tab === 'network' && <NetworkPanel onToast={setToast} />}
         {tab === 'walk-ins' && <WalkInsPanel onToast={setToast} />}
+        {tab === 'instagram' && <InstagramPanel onToast={setToast} />}
         {tab === 'offers' && <OffersPanel onToast={setToast} />}
         {tab === 'contacts' && <ContactsPanel onToast={setToast} />}
         {tab === 'interviews' && <InterviewsPanel onToast={setToast} />}

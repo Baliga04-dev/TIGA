@@ -219,15 +219,16 @@ describe('Outreach', () => {
       expect(screen.queryByLabelText('Subject for c@c.in')).not.toBeInTheDocument()
     })
 
-    it('approves exactly the versions on screen, after a second click', async () => {
+    it('shows each mail in full and approves exactly the versions on screen in one tap', async () => {
       load(three)
       mock.get('/outreach/today', best)
       const calls = mock.record('/outreach/approve-seen', { ok: true, approved: 1, changed: 1 })
       const user = userEvent.setup()
       renderApp('/outreach')
-      await user.click(await screen.findByRole('button', { name: 'Approve all 2' }))
+      const all = await screen.findByRole('button', { name: 'Approve all 2' })
+      expect(screen.getAllByText('Hi there')).toHaveLength(2)
       expect(calls).toEqual([])
-      await user.click(screen.getByRole('button', { name: 'Yes, approve 2' }))
+      await user.click(all)
       await waitFor(() => expect(calls).toEqual([{ items: [{ id: 2, updated_at: 'v2' }, { id: 1, updated_at: '2026-12-27T10:00:00+00:00' }] }]))
       expect(await screen.findByText('Approved 1 mail. 1 changed since you read it, so read it again.')).toBeInTheDocument()
     })
@@ -237,10 +238,49 @@ describe('Outreach', () => {
       mock.get('/outreach/today', best)
       const user = userEvent.setup()
       renderApp('/outreach')
-      await user.type(await screen.findByLabelText('Subject for b@b.in'), '!')
+      await user.click(await screen.findByRole('button', { name: 'Edit the mail to b@b.in' }))
+      await user.type(screen.getByLabelText('Subject for b@b.in'), '!')
       expect(screen.queryByRole('button', { name: 'Approve all 2' })).not.toBeInTheDocument()
       expect(screen.getByText(/save your changes first/i)).toBeInTheDocument()
     })
+  })
+
+  it('says when the approved mails already fill the day', async () => {
+    load([item(), ...[2, 3, 4, 5, 6].map((id) => item({ id, email: `a${id}@x.in`, status: 'approved' }))])
+    renderApp('/outreach')
+    expect(await screen.findByText(/already fill today's limit of 5/i)).toBeInTheDocument()
+  })
+
+  it('takes an approved mail back', async () => {
+    load([item({ status: 'approved' })])
+    const calls = mock.record('/outreach/1/take-back', { ok: true, draft: item() })
+    renderApp('/outreach')
+    await userEvent.click(await screen.findByRole('button', { name: /take back the mail to owner@acme.io/i }))
+    await waitFor(() => expect(calls).toHaveLength(1))
+    expect(await screen.findByText(/waits as a draft again/i)).toBeInTheDocument()
+  })
+
+  it('holds a mail back until the owner has checked an address that is only on the map', async () => {
+    load([item({ held: true, warnings: 'address only on OpenStreetMap' })], [batch({ held: 1 }), batch({ niche: 'salon', label: 'Salons', draft_ids: [] })])
+    const calls = mock.record('/outreach/1/confirm-address', { ok: true, draft: item() })
+    renderApp('/outreach')
+    await userEvent.click(await screen.findByRole('button', { name: /^Cafés/ }))
+    expect(screen.getByRole('heading', { name: 'Waiting for your approval (0)' })).toBeInTheDocument()
+    expect(screen.getByText(/1 of them held back/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^approve/i })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /checked this address/i }))
+    await waitFor(() => expect(calls).toHaveLength(1))
+  })
+
+  it('shows which kind of address bounces', async () => {
+    load()
+    const row = { held: false, sent: 6, bounced: 0, replies: 0, waiting: 67 }
+    mock.get('/outreach/scorecard', { ok: true, scorecard: { ...card, by_source: [
+      { ...row, source: 'site', label: "On the shop's own website" }, { ...row, source: 'map', label: 'Only on OpenStreetMap', held: true, sent: 5, bounced: 2, waiting: 32 }] } })
+    renderApp('/outreach')
+    const map = await screen.findByRole('row', { name: /only on openstreetmap/i })
+    expect(within(map).getAllByRole('cell').map((c) => c.textContent)).toEqual(['5', '2', '0'])
+    expect(map).toHaveTextContent('32 held back until you check the address')
   })
 
   it('says why the daily limit is on hold', async () => {

@@ -4,9 +4,11 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 import billing
+import instagram
 import marketing
 import offers
 import services
+from instagram import InstagramError
 from marketing import MarketingError
 from offers import OfferError
 
@@ -380,6 +382,39 @@ def print_route_audits(locality: str = "", category: str = "all", radius_km: flo
     except MarketingError as exc:
         return HTMLResponse(str(exc), status_code=400, headers={"Content-Security-Policy": _CSP})
     return HTMLResponse(page, headers={"Content-Security-Policy": _CSP})
+
+
+# --- the Instagram test: the owner sends each message by hand and says what happened ----------------------
+class OutcomeIn(_In):
+    outcome: str = Field(max_length=20)
+
+
+def _instagram() -> dict:
+    store = services.get_store()
+    return {"ok": True, "items": instagram.shops(store), "summary": instagram.summary(store, marketing.now())}
+
+
+@router.get("/instagram")
+def get_instagram() -> dict:
+    return _instagram()
+
+
+@router.post("/instagram/{dm_id}/outcome")
+def instagram_outcome(dm_id: int, body: OutcomeIn) -> dict:
+    try:
+        instagram.mark(services.get_store(), dm_id, body.outcome, marketing.now())
+    except (InstagramError, MarketingError) as exc:
+        return _refuse(exc)
+    return _instagram()
+
+
+@router.post("/instagram/{dm_id}/message")
+def instagram_message(dm_id: int, body: TextIn) -> dict:
+    try:
+        instagram.reword(services.get_store(), dm_id, body.text)
+    except InstagramError as exc:
+        return _refuse(exc)
+    return _instagram()
 
 
 # --- offers (no amounts: prices live on the rate card) ----------------------------------------------------

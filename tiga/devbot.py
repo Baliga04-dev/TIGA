@@ -5,6 +5,8 @@ moves it to in_progress and, in a throwaway git worktree on a new `tiga/dev-<id>
   1. lets Claude Code (the owner's subscription) make the change: file tools only, inside that worktree only;
   2. runs the tests itself (backend always, frontend too when frontend files changed);
   3. commits, scans the new commit for secrets, pushes that branch and opens a draft pull request.
+An issue that went ahead without the owner's yes (goahead.py) is held to more: its files and new code are checked before
+any of it runs, its tests run in a sandbox, and if anything is off it goes back to the owner as an open suggestion.
 On success the issue is pr_open with its `pr_url`; on any failure it goes back to approved with the reason in
 `dev_note` and nothing is pushed. The worktree is always removed and the owner's checkout is never touched.
 Needs GITHUB_REPOSITORY and GITHUB_TOKEN; at most DAILY_RUNS runs a day; one run at a time.
@@ -23,6 +25,7 @@ from typing import Awaitable, Callable
 
 import config
 import git_ops
+import goahead
 from codesync import _scan
 
 DAILY_RUNS = config.DEV_DAILY_RUNS
@@ -58,19 +61,24 @@ async def claude_agent(prompt: str, workdir: str) -> dict:
         return await asyncio.to_thread(claude_cli.code, prompt, workdir, system=_SYSTEM, model=config.CLAUDE_MODEL)
 
 
-async def project_tests(workdir: str, frontend: bool) -> dict:
+async def project_tests(workdir: str, frontend: bool, sandboxed: bool = False) -> dict:
     """The backend suite, plus the frontend unit tests, types and lint when the change touches the frontend."""
     import os
+
+    wall = goahead.sandbox(Path(workdir)) if sandboxed else []
+    if wall is None:
+        return {"ok": False, "detail": "the tests need bubblewrap to run safely, and it isn't installed"}
 
     root = Path(workdir)
     steps = [("backend tests", [str(git_ops.PROJECT_ROOT / "tiga" / ".venv" / "bin" / "python"), "-m", "pytest", "-q", "-x",
                                 "--no-header"], root / "tiga")]
     if frontend:
-        node = 'source "$HOME/.nvm/nvm.sh" >/dev/null 2>&1; npx vitest run && npx tsc --noEmit && npx eslint . --max-warnings 0'
+        node = 'source "$HOME/.nvm/nvm.sh" >/dev/null 2>&1; npx vitest run --maxWorkers=4 && npx tsc --noEmit && npx eslint . --max-warnings 0'
         steps.append(("frontend tests", ["bash", "-lc", node], root / "frontend"))
     for name, cmd, cwd in steps:
         try:
-            proc = await asyncio.to_thread(subprocess.run, cmd, cwd=cwd, capture_output=True, text=True, timeout=900,
+            inside = [*wall, "--chdir", str(cwd), *cmd] if wall else cmd
+            proc = await asyncio.to_thread(subprocess.run, inside, cwd=cwd, capture_output=True, text=True, timeout=900,
                                            env={**os.environ, "TIGA_TESTER_CHILD": "1"})
         except (OSError, subprocess.SubprocessError) as exc:
             return {"ok": False, "detail": f"{name} could not run: {exc}"}
@@ -153,8 +161,10 @@ class DevBot:
                 self.store.set_issue_dev(issue["id"], pr_url=out["pr_url"], dev_note=out.get("summary", ""))
                 self.store.transition_issue(issue["id"], "pr_open", actor="dev")
             else:
-                self.store.set_issue_dev(issue["id"], dev_note=out["error"])
-                self.store.transition_issue(issue["id"], "approved", actor="dev")
+                asks = f"I tried this on my own and stopped: {out['error']}" if issue["auto"] else out["error"]
+                self.store.set_issue_dev(issue["id"], dev_note=asks)
+                self.store.set_issue_auto(issue["id"], False)
+                self.store.transition_issue(issue["id"], "triaged" if issue["auto"] else "approved", actor="dev")
             self.store.audit("dev", "dev.run", "issue", str(issue["id"]), out.get("pr_url") or out.get("error", ""))
             return {**out, "issue_id": issue["id"]}
         finally:
@@ -187,9 +197,6 @@ class DevBot:
             return {"ok": False, "error": f"could not make a worktree: {added.stderr.strip()[-200:]}"}
         keep_branch = False
         try:
-            for rel in _LINKED:
-                if (root / rel).exists() and (work / rel).parent.is_dir() and not (work / rel).exists():
-                    (work / rel).symlink_to(root / rel, target_is_directory=True)
             prompt = f"Issue #{issue['id']}: {issue['title']}\n\n{issue.get('body') or ''}".strip()
             answer = await self.agent(prompt, str(work))
             summary = (answer.get("text") or "").strip()[:1500]
@@ -198,7 +205,15 @@ class DevBot:
             changed = _git(work, "diff", "--cached", "--name-only").stdout.split()
             if not changed:
                 return {"ok": False, "error": f"Claude made no changes. It said: {summary[:300] or 'nothing'}"}
-            tests = await self.run_tests(str(work), any(p.startswith("frontend/") for p in changed))
+            if issue["auto"]:
+                why = goahead.refuse(_git(work, "diff", "--cached", "--no-renames", "--no-ext-diff").stdout)
+                if why:
+                    return {"ok": False, "error": why}
+            for rel in _LINKED:   # only now, so the model never had the owner's own packages within reach
+                if (root / rel).exists() and (work / rel).parent.is_dir() and not (work / rel).exists():
+                    (work / rel).symlink_to(root / rel, target_is_directory=True)
+            frontend = any(p.startswith("frontend/") for p in changed)
+            tests = await (self.run_tests(str(work), frontend, True) if issue["auto"] else self.run_tests(str(work), frontend))
             if not tests["ok"]:
                 return {"ok": False, "error": tests["detail"]}
             message = (f"{issue['title']}\n\n{summary}\n\nIssue #{issue['id']}, made by Tiga's Dev bot (Claude Code) "
@@ -210,7 +225,8 @@ class DevBot:
             problem = await _scan(base, branch)
             if problem:
                 return {"ok": False, "error": f"Refused to push: {problem}"}
-            body = f"Closes Tiga issue #{issue['id']}.\n\n{summary}\n\nTests: {tests['detail']}. Review before merging; Tiga never merges."
+            asked = "\n\nThis one went ahead without asking first, as a small and reversible improvement." if issue["auto"] else ""
+            body = f"Closes Tiga issue #{issue['id']}.{asked}\n\n{summary}\n\nTests: {tests['detail']}. Review before merging; Tiga never merges."
             published = await self.publish(branch, issue["title"], body)
             if not published["ok"]:
                 keep_branch = True   # committed and tested: the owner can push it by hand

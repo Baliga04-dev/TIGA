@@ -483,3 +483,77 @@ def test_a_large_company_gets_a_warning_and_the_owner_still_decides(mailer):
     d = mailer.draft(email="corporate@thelalit.com", company="The Lalit Ashok", subject="s", body="b")
     assert BIG_COMPANY in d["warnings"] and d["status"] == "drafted"
     assert BIG_COMPANY not in mailer.draft(email="lalit@tailors.in", company="Lalit Tailors", subject="s", body="b")["warnings"]
+
+
+FROM_MAP = "OpenStreetMap listing (c) OpenStreetMap contributors (Shop)"
+
+
+def shop_mail(mailer, email, note, **kw):
+    return mailer.draft(email=email, subject="s", body="b", company="Corner Cafe", source_note=note, **kw)
+
+
+def test_a_first_mail_to_a_map_only_address_waits_until_the_owner_has_checked_it(mailer, store):
+    row = shop_mail(mailer, "a@corner.in", FROM_MAP)
+    store.upsert_prospect({"key": "k", "source": "osm", "name": "Corner Cafe", "category": "cafe", "outreach_id": row["id"]})
+    with pytest.raises(MailerError, match="only on OpenStreetMap"):
+        mailer.approve(row["id"])
+    assert mailer.approve_batch("cafe") == 0 and mailer.approve_seen([row]) == {"approved": 0, "changed": 1}
+    card = mailer.scorecard()
+    assert (card["held"], card["awaiting_approval"]) == (1, 0)
+    checked = mailer.confirm_address(row["id"])
+    assert UNCONFIRMED not in checked["warnings"] and checked["source_note"].startswith("checked by you (was OpenStreetMap")
+    assert mailer.approve(row["id"])["status"] == "approved"
+    with pytest.raises(MailerError):
+        mailer.confirm_address(row["id"])
+
+
+def test_a_follow_up_is_not_held_because_the_first_mail_arrived_there(mailer):
+    first = shop_mail(mailer, "a@corner.in", FROM_MAP)
+    mailer.confirm_address(first["id"])
+    mailer.approve(first["id"])
+    mailer.send_next(now=T0)
+    note = mailer.due_followups(now=T0 + timedelta(days=5))[0]
+    assert mailer.approve(note["id"])["status"] == "approved"
+
+
+def test_bounces_are_counted_by_where_the_address_came_from(mailer, store):
+    for n, (note, status) in enumerate([(FROM_MAP, "bounced"), (FROM_MAP, "sent"), ("https://a.in/contact (A)", "sent"),
+                                        ("changed by you (was x)", "sent"), ("Google News: opening", "sent")]):
+        store.add_outreach(f"a{n}@x.in", "s", "b", source_note=note, status=status, sent_at=T0.isoformat())
+    store.add_outreach("a1@x.in", "s", "b", source_note=FROM_MAP, status="sent", sent_at=T0.isoformat(), parent_id=2)
+    got = {b["source"]: (b["sent"], b["bounced"], b["held"]) for b in mailer.scorecard()["by_source"]}
+    assert got == {"map": (2, 1, True), "site": (1, 0, False), "owner": (1, 0, False), "other": (1, 0, False)}
+
+
+def test_an_approved_mail_can_be_taken_back_but_not_once_it_is_on_its_way(store):
+    seen = []
+
+    def slow(to, subject, body, **kw):   # the owner changes their mind while Gmail is working
+        for change in (mailer.take_back, mailer.reject):
+            with pytest.raises(MailerError, match="on its way"):
+                change(row["id"])
+        seen.append(to)
+        return {"ok": True, "message_id": "m", "thread_id": "t"}
+
+    mailer = Mailer(store, slow, postal_address=ADDRESS, gap_seconds=lambda: 0)
+    row = draft(mailer)
+    mailer.approve(row["id"])
+    assert mailer.take_back(row["id"])["status"] == "drafted"
+    assert mailer.send_next(now=T0) is None
+    mailer.approve(row["id"])
+    assert mailer.send_next(now=T0)["status"] == "sent" and seen == ["owner@acme.io"]
+    with pytest.raises(MailerError, match="only an approved mail"):
+        mailer.take_back(row["id"])
+
+
+def test_todays_list_is_as_long_as_the_room_left_in_the_limit(mailer, store):
+    rows = [draft(mailer, email=f"a{i}@acme{i}.io") for i in range(8)]
+    for row in rows:
+        store.update_outreach(row["id"], edited_by="owner")
+    assert len(mailer.todays(now=T0)) == 5
+    for row in rows[:3]:
+        mailer.approve(row["id"])
+    assert len(mailer.todays(now=T0)) == 2
+    for row in rows[3:5]:
+        mailer.approve(row["id"])
+    assert mailer.todays(now=T0) == []

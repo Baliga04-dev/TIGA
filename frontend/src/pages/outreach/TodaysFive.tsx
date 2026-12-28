@@ -7,12 +7,14 @@ import { DraftRow } from './DraftRow';
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /**
- * The few drafts worth reading today. "Approve all" sits below the last one, so it is reached after they were on
- * screen, asks once more, and sends what was shown: a mail that changed in the meantime is not approved.
+ * Today's mails in full, as many as the daily limit has room for, with one tap to approve them all. The button sits
+ * below the last mail, so it is reached after they were on screen, and it approves only what was shown: a mail that
+ * changed in the meantime is not approved. An approved mail can be taken back until it goes out.
  */
-export function TodaysFive({ best, waiting, approved, cap, onShowAll, onChanged, onDone, onError }: {
+export function TodaysFive({ best, waiting, heldBack, approved, cap, onShowAll, onChanged, onDone, onError }: {
   best: { draft: OutreachItem; why: string }[];
   waiting: number;
+  heldBack: number;
   approved: number;
   cap: number;
   onShowAll: () => void;
@@ -20,7 +22,6 @@ export function TodaysFive({ best, waiting, approved, cap, onShowAll, onChanged,
   onDone: (message: string) => void;
   onError: (message: string) => void;
 }) {
-  const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [unsaved, setUnsaved] = useState<number[]>([]);
   const onDirty = useCallback((id: number, dirty: boolean) => {
@@ -36,7 +37,6 @@ export function TodaysFive({ best, waiting, approved, cap, onShowAll, onChanged,
       onError(e instanceof Error ? e.message : 'Something went wrong');
     } finally {
       setBusy(false);
-      setAsking(false);
     }
   };
 
@@ -46,31 +46,32 @@ export function TodaysFive({ best, waiting, approved, cap, onShowAll, onChanged,
         <div className="max-w-[52ch]">
           <h3 className="font-semibold">Today's {best.length}</h3>
           <p className="mt-0.5 text-sm text-ink-2">
-            The strongest of the {waiting} drafts. First mails were checked against the shop's website, and addresses nobody
-            has confirmed are left out.{approved > 0 && ` ${count(approved, 'approved mail')} ${approved === 1 ? 'is' : 'are'} already waiting, and up to ${cap} go out a day.`}
+            The strongest of the {waiting} drafts, each checked against the shop's website.
+            {approved > 0 && ` ${count(approved, 'approved mail')} ${approved === 1 ? 'is' : 'are'} already waiting, and up to ${cap} go out a day.`}
           </p>
         </div>
-        <button className="btn btn-ghost btn-sm" onClick={onShowAll}>Show all {waiting}</button>
+        {waiting + heldBack > best.length && (
+          <button className="btn btn-ghost btn-sm" onClick={onShowAll}>
+            Show all {waiting}{heldBack > 0 && ` and the ${heldBack} held back`}
+          </button>
+        )}
       </div>
       <ul className="space-y-4">
         {best.map(({ draft, why }) => (
-          <DraftRow key={`${draft.id}-${draft.updated_at}`} item={draft} why={why} onChanged={onChanged} onError={onError} onDirty={onDirty} />
+          <DraftRow key={`${draft.id}-${draft.updated_at}`} item={draft} why={why} reading onChanged={onChanged} onError={onError} onDirty={onDirty} />
         ))}
       </ul>
       {best.length > 1 && (
-        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-rule pt-4 text-sm">
+        <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-rule pt-4 text-sm">
           {unsaved.length > 0 ? (
             <p className="text-ink-2">Save your changes first, then you can approve all {best.length}.</p>
-          ) : asking ? (
-            <>
-              <span>Approve these {best.length} as you see them? They go out one at a time, within the daily limit.</span>
-              <button className="btn btn-success btn-sm" disabled={busy} onClick={approveAll}>Yes, approve {best.length}</button>
-              <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => setAsking(false)}>Cancel</button>
-            </>
           ) : (
-            <button className="btn btn-success btn-sm" onClick={() => setAsking(true)}>
-              <Check className="size-4" aria-hidden="true" /> Approve all {best.length}
-            </button>
+            <>
+              <button className="btn btn-success" disabled={busy} onClick={approveAll}>
+                <Check className="size-4" aria-hidden="true" /> Approve all {best.length}
+              </button>
+              <span className="text-ink-2">They go out one at a time, within the daily limit. You can take one back until it is sent.</span>
+            </>
           )}
         </div>
       )}

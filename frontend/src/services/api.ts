@@ -13,6 +13,9 @@ import type {
   GithubSyncResponse,
   FindLeadsResponse,
   HoursCheck,
+  InstagramOutcome,
+  InstagramShop,
+  InstagramSummary,
   Offer,
   OutreachItem,
   TodaysPick,
@@ -42,6 +45,7 @@ import type {
   LearnTrack,
   BuildNote,
   DevStatus,
+  GoAhead,
   RndStatus,
   Note,
   Briefing,
@@ -65,6 +69,8 @@ import type {
   VisitOutcome,
   Channel,
 } from '../types';
+
+type InstagramTest = { ok: true; items: InstagramShop[]; summary: InstagramSummary };
 
 const API_BASE = '/api';
 
@@ -173,6 +179,10 @@ export const api = {
 
   approveDraft: (id: number) => post<{ ok: true; draft: OutreachItem }>(`/outreach/${id}/approve`),
 
+  confirmAddress: (id: number) => post<{ ok: true; draft: OutreachItem }>(`/outreach/${id}/confirm-address`),
+
+  takeBack: (id: number) => post<{ ok: true; draft: OutreachItem }>(`/outreach/${id}/take-back`),
+
   rejectDraft: (id: number) => post<{ ok: true; draft: OutreachItem }>(`/outreach/${id}/reject`),
 
   sendNext: () => post<{ ok: true; sent: OutreachItem | null }>('/outreach/send-next'),
@@ -262,6 +272,8 @@ export const api = {
   closeReminder: (id: number, outcome: 'done' | 'dismissed') => post<{ ok: boolean }>(`/reminders/${id}/${outcome}`),
 
   devStatus: () => request<DevStatus>('/dev'),
+  goAhead: () => request<GoAhead>('/goahead'),
+  setGoAhead: (on: boolean) => post<GoAhead>('/goahead', { on }),
 
   runDev: (issueId: number) => post<{ ok: true; started: boolean }>('/dev/run', { issue_id: issueId }),
 
@@ -398,6 +410,9 @@ export const api = {
     request<{ ok: true; items: { locality: string; shops: number }[] }>(`/marketing/best-localities?${new URLSearchParams({ category, radius_km: String(radiusKm) })}`),
   saveHours: (id: number, check: HoursCheck) =>
     request<{ ok: true; hours: HoursCheck }>(`/marketing/hours/${id}`, { method: 'PUT', body: JSON.stringify(check) }),
+  instagramTest: () => request<InstagramTest>('/marketing/instagram'),
+  instagramOutcome: (id: number, outcome: InstagramOutcome) => post<InstagramTest>(`/marketing/instagram/${id}/outcome`, { outcome }),
+  instagramMessage: (id: number, text: string) => post<InstagramTest>(`/marketing/instagram/${id}/message`, { text }),
   listOffers: () => request<{ ok: true; items: Offer[] }>('/marketing/offers'),
   addFoundingShop: (shop: string) => post<{ ok: true; items: Offer[] }>('/marketing/founding', { shop }),
   removeFoundingShop: (shop: string) => post<{ ok: true; items: Offer[] }>('/marketing/founding/remove', { shop }),

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import random
 import re
+import threading
 from datetime import datetime, timedelta, timezone
 from typing import Callable
 from zoneinfo import ZoneInfo
@@ -25,6 +26,11 @@ PAUSE_KEY = "gmail_connector.halted"   # one pause for every send path; Resume o
 BOUNCE_WINDOW, BOUNCE_LIMIT = 10, 2   # this many bounces among the last sends pauses sending
 BIG_COMPANY = "looks like a chain or a large company: not a freelancer's client"
 UNCONFIRMED = "unconfirmed address: only on OpenStreetMap, not on the shop's own site"
+# Where an address came from, read off the draft's own source note, and whether first mails may go there.
+SOURCES = {"site": "On the shop's own website", "owner": "Found or checked by you", "map": "Only on OpenStreetMap",
+           "other": "News leads and others"}
+HELD = "map"   # 2 of the first 5 such addresses bounced, and none of the first 6 from shops' own websites
+CONFIRMED = "checked by you"
 DAY_CAP_KEY = "outreach.day_cap"
 RAMP_STEP = 5            # the first week's limit, and what each clean week adds
 CLEAN_WEEK = 1           # a week with more bounces, or more unsubscribes, than this doesn't earn the raise
@@ -33,6 +39,21 @@ _IST = ZoneInfo("Asia/Kolkata")
 
 class MailerError(RuntimeError):
     pass
+
+
+def address_source(note: str) -> str:
+    """A key of SOURCES for a draft's `source_note`."""
+    if note.startswith("OpenStreetMap"):
+        return "map"
+    if note.startswith(("added by you", "changed by you", CONFIRMED)):
+        return "owner"
+    return "site" if note.startswith(("http://", "https://")) else "other"
+
+
+def held(row: dict) -> bool:
+    """A first mail to an address nobody has confirmed. It waits until the owner checks the address: a bounce costs the
+    good mails their place in the inbox. Someone who already got a mail there (`parent_id`) has proved the address."""
+    return not row["parent_id"] and address_source(row["source_note"]) == HELD
 
 
 def _random_gap() -> int:
@@ -46,6 +67,7 @@ class Mailer:
         self.store, self.sender, self.privacy_url, self.sender_name = store, sender, privacy_url, sender_name
         self.domain_ok = domain_ok   # does this mail domain exist? None = don't check (tests)
         self.postal_address, self.hard_cap, self.gap_seconds = postal_address.strip(), hard_cap, gap_seconds
+        self._queue, self._sending = threading.Lock(), 0   # the mail being sent right now can't be taken back
 
     # --- drafting and approval -------------------------------------------
     def draft(self, *, email: str, subject: str, body: str, company: str = "", lead_url: str = "",
@@ -97,13 +119,38 @@ class Mailer:
         row = self.get(outreach_id)
         if row["status"] != "drafted":
             raise MailerError(f"only drafts can be approved (this one is {row['status']})")
+        if held(row):
+            raise MailerError(f"{row['email']} is only on OpenStreetMap, and addresses like that bounce. Check it first "
+                              "(call, or look at their Instagram or Google page), then press \"I've checked this address\"")
         return self.store.update_outreach(outreach_id, actor="user", status="approved")
 
-    def todays(self, size: int = 5) -> list[dict]:
-        """The few drafts to read today, best first, each with its reason (see picks.py). Approves nothing."""
+    def confirm_address(self, outreach_id: int) -> dict:
+        """The owner has checked that this address is the shop's: the draft may be approved like any other."""
+        row = self.get(outreach_id)
+        if row["status"] != "drafted" or not held(row):
+            raise MailerError("only a draft that is held back for its address needs this")
+        kept = "; ".join(w for w in row["warnings"].split("; ") if w and w != UNCONFIRMED)
+        return self.store.readdress_outreach(outreach_id, row["email"], actor="user", warnings=kept,
+                                             source_note=f"{CONFIRMED} (was {row['source_note']})"[:300])
+
+    def take_back(self, outreach_id: int) -> dict:
+        """An approved mail becomes a draft again, unless it is already on its way."""
+        with self._queue:
+            row = self.get(outreach_id)
+            if row["status"] != "approved" or outreach_id == self._sending:
+                raise MailerError("this mail is already on its way" if outreach_id == self._sending
+                                  else f"only an approved mail can be taken back (this one is {row['status']})")
+            return self.store.update_outreach(outreach_id, actor="user", status="drafted")
+
+    def todays(self, size: int | None = None, *, now: datetime | None = None) -> list[dict]:
+        """The drafts to read today, best first, each with its reason (see picks.py): as many as one day's limit still
+        has room for. Approves nothing."""
         import picks   # it reads marketing's wording, and marketing is only loaded when a page asks
 
-        return picks.best(self.store.list_outreach("drafted"), self.store.prospects_by_outreach(), size)
+        if size is None:
+            size = max(0, self.daily_cap(now or datetime.now(timezone.utc)) - len(self.store.list_outreach("approved")))
+        return picks.best([r for r in self.store.list_outreach("drafted") if not held(r)],
+                          self.store.prospects_by_outreach(), size)
 
     def approve_seen(self, seen: list[dict]) -> dict:
         """Approve several drafts the owner has just read, each only if it still says what they read.
@@ -114,13 +161,16 @@ class Mailer:
         approved = 0
         for item in seen:
             row = self.get(item["id"])
-            if row["status"] == "drafted" and row["updated_at"] == item["updated_at"]:
+            if row["status"] == "drafted" and row["updated_at"] == item["updated_at"] and not held(row):
                 self.approve(row["id"])
                 approved += 1
         return {"approved": approved, "changed": len(seen) - approved}
 
     def reject(self, outreach_id: int) -> dict:
-        return self.store.update_outreach(outreach_id, actor="user", status="rejected")
+        with self._queue:
+            if outreach_id == self._sending:
+                raise MailerError("this mail is already on its way")
+            return self.store.update_outreach(outreach_id, actor="user", status="rejected")
 
     # --- niche batches: approve one kind of shop at a time, and see which kind replies ----------------
     def _niche_of(self) -> Callable[[dict], str]:
@@ -139,11 +189,12 @@ class Mailer:
         niche, out = self._niche_of(), {}
         for row in self.store.list_outreach():
             b = out.setdefault(niche(row), {**{k: 0 for k in ("drafted", "approved", "sent", "replies", "interested",
-                                                               "declined", "unsubscribed", "bounced")}, "draft_ids": []})
+                                                               "declined", "unsubscribed", "bounced", "held")}, "draft_ids": []})
             if row["status"] in ("drafted", "approved"):
                 b[row["status"]] += 1
             if row["status"] == "drafted":
                 b["draft_ids"].append(row["id"])
+                b["held"] += held(row)
             if row["sent_at"]:
                 b["sent"] += 1
             if _answered(row):
@@ -153,15 +204,30 @@ class Mailer:
         rows = [{"niche": k, "label": marketing.niche_label(k), **v} for k, v in out.items()]
         return sorted(rows, key=lambda b: (-b["drafted"], -b["sent"], b["label"]))
 
-    def _each_draft_in(self, niche: str, act: Callable[[int], dict]) -> int:
+    def by_source(self) -> list[dict]:
+        """Per place an address came from: first mails sent, bounced and answered, and drafts waiting there. Follow-ups
+        are left out: they only go to addresses that already took a mail, so they would hide the bounces."""
+        out = {key: {"source": key, "label": label, "held": key == HELD, "sent": 0, "bounced": 0, "replies": 0, "waiting": 0}
+               for key, label in SOURCES.items()}
+        for row in self.store.list_outreach():
+            if row["parent_id"]:
+                continue
+            b = out[address_source(row["source_note"])]
+            b["sent"] += bool(row["sent_at"])
+            b["bounced"] += row["status"] == "bounced"
+            b["replies"] += _answered(row)
+            b["waiting"] += row["status"] == "drafted"
+        return [b for b in out.values() if b["sent"] or b["waiting"]]
+
+    def _each_draft_in(self, niche: str, act: Callable[[int], dict], *, also_held: bool = True) -> int:
         of = self._niche_of()
-        rows = [r for r in self.store.list_outreach("drafted") if of(r) == niche]
+        rows = [r for r in self.store.list_outreach("drafted") if of(r) == niche and (also_held or not held(r))]
         for row in rows:
             act(row["id"])
         return len(rows)
 
     def approve_batch(self, niche: str) -> int:
-        return self._each_draft_in(niche, self.approve)
+        return self._each_draft_in(niche, self.approve, also_held=False)
 
     def reject_batch(self, niche: str) -> int:
         return self._each_draft_in(niche, self.reject)
@@ -219,11 +285,16 @@ class Mailer:
     def send_next(self, *, now: datetime | None = None) -> dict | None:
         """Send at most one approved mail if every limit allows it; otherwise do nothing."""
         now = now or datetime.now(timezone.utc)
-        due = self.next_due(now=now)
-        if not due:
-            return None
-        thread = {"reply_thread_id": due["reply_thread_id"]} if due["reply_thread_id"] else {}
-        return self.record_send(due["id"], self.sender(due["to"], due["subject"], due["body"], **thread), now=now)
+        with self._queue:
+            due = self.next_due(now=now)
+            if not due or self._sending:
+                return None
+            self._sending = due["id"]
+        try:
+            thread = {"reply_thread_id": due["reply_thread_id"]} if due["reply_thread_id"] else {}
+            return self.record_send(due["id"], self.sender(due["to"], due["subject"], due["body"], **thread), now=now)
+        finally:
+            self._sending = 0
 
     def next_due(self, *, now: datetime | None = None) -> dict | None:
         """The one approved mail every limit allows right now, footer added, or None. Sends nothing.
@@ -376,7 +447,9 @@ class Mailer:
             "unsubscribed": pipeline.get("unsubscribed", 0),
             "bounced": pipeline.get("bounced", 0),
             "followups_sent": sum(1 for r in sent if r["followup_n"]),
-            "awaiting_approval": pipeline.get("drafted", 0),
+            "awaiting_approval": sum(1 for r in rows if r["status"] == "drafted" and not held(r)),
+            "held": sum(1 for r in rows if r["status"] == "drafted" and held(r)),
+            "by_source": self.by_source(),
             "daily_cap": self.daily_cap(now),
             "cap_note": self.cap_note(now),
             "pipeline": pipeline,

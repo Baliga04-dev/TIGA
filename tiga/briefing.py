@@ -47,7 +47,10 @@ async def build(store: Store, mailer: Mailer, now: datetime,
 
     cards = []
     items: list[dict] = []  # each to-do with the page that resolves it
-    if card["awaiting_approval"]:
+    todays = len(mailer.todays(now=now))   # only what one day's limit has room for: the rest can wait
+    if todays:
+        items.append({"text": f"{todays} mail{'s' if todays != 1 else ''} to read and approve in one go", "link": "/outreach"})
+    elif card["awaiting_approval"] and card["pipeline"].get("approved", 0) < card["daily_cap"]:
         items.append({"text": f"{card['awaiting_approval']} email draft{'s' if card['awaiting_approval'] != 1 else ''} to approve",
                       "link": "/outreach"})
     if interested:

@@ -25,6 +25,7 @@ logger = logging.getLogger(__name__)
 NEWS_TOPICS = ["Bengaluru startup launch", "Bengaluru new store opening", "small business website redesign India",
                "hiring web developer Bengaluru"]
 OSM_CREDIT = "OpenStreetMap listing (c) OpenStreetMap contributors"
+MAP_ONLY = "the only email is from the map, and those bounce: visit, call, or check the address first"
 
 
 class Analyst:
@@ -103,7 +104,8 @@ class Analyst:
             row, created = self.store.upsert_prospect({**base, "status": "new"})
         elif b.email:
             row, created = self.store.upsert_prospect({**base, "email": b.email, "email_source": OSM_CREDIT,
-                                                        "problems": ["no_website"], "score": 6, "status": "ready"})
+                                                        "problems": ["no_website"], "score": 6, "status": "needs_contact",
+                                                        "note": MAP_ONLY})
         elif b.phone:
             row, created = self.store.upsert_prospect({**base, "problems": ["no_website"], "score": 5,
                                                         "status": "needs_contact",
@@ -148,12 +150,17 @@ class Analyst:
 
     # --- writing ---------------------------------------------------------------
     async def _write_morning(self) -> int:
-        drafted = 0
+        drafted, on_instagram = 0, {d["prospect_id"] for d in self.store.list_dms() if d["status"] != "skipped"}
         for prospect in self.store.list_prospects("ready", limit=self.drafts_per_morning * 10):
             if drafted >= self.drafts_per_morning:
                 break
             if prospect["category"] not in self.categories:
                 continue   # a business type the owner set aside for now: it stays ready, unwritten
+            if prospect["id"] in on_instagram:
+                continue   # one way of asking per shop: this one is in the Instagram test
+            if prospect["email_source"] == OSM_CREDIT:   # collected before map-only addresses were held back
+                self.store.update_prospect(prospect["id"], status="needs_contact", note=MAP_ONLY)
+                continue
             if places.looks_like_big_company(prospect["name"], prospect["email"]):
                 self.store.update_prospect(prospect["id"], status="disqualified", note="chain or large company")
                 continue

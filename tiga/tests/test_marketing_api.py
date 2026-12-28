@@ -162,7 +162,7 @@ def test_asks_owed_and_marking_one_done(client, monkeypatch):
 def test_what_worked_now(client):
     out = client.get("/api/marketing/what-worked").json()
     assert out["ok"] and out["experiment"] and 3 <= len(out["next_steps"]) <= 5
-    assert [c["id"] for c in out["channels"]] == ["warm", "walk_in", "inbound", "referral", "cold_email"]
+    assert [c["id"] for c in out["channels"]] == ["warm", "walk_in", "inbound", "referral", "cold_email", "instagram"]
 
 
 def test_walk_ins_at_scale_over_http(client):

@@ -8,6 +8,7 @@ import { cn, downloadAsFile } from '../lib/utils';
 import { RateCard } from './settings/RateCard';
 import { BridgeCard } from './settings/BridgeCard';
 import { PhoneCard } from './settings/PhoneCard';
+import { GoAheadCard } from './settings/GoAheadCard';
 
 export function Settings() {
   const { status } = useStatus();
@@ -36,6 +37,7 @@ export function Settings() {
       <div className="grid grid-cols-1 items-start lg:grid-cols-2 gap-6">
         <RateCard />
         <div className="min-w-0 space-y-6">
+        <GoAheadCard />
         <PhoneCard />
         <BridgeCard />
         <Card title="Gmail">

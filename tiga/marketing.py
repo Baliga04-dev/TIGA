@@ -930,8 +930,8 @@ def scorecard(store: Store, today: date) -> dict:
 
 # ------------------------------------------------------------------------------- weekly "what worked"
 CHANNEL_LABELS = {"warm": "People you know", "walk_in": "Walk-ins", "inbound": "Shops that messaged first",
-                  "referral": "Referrals", "cold_email": "Cold email"}
-RETIRE_AFTER = {"cold_email": 50}   # a few in a hundred cold mails get an answer, so a handful of tries says nothing
+                  "referral": "Referrals", "cold_email": "Cold email", "instagram": "Instagram messages"}
+RETIRE_AFTER = {"cold_email": 50, "instagram": 20}   # a few in a hundred cold mails get an answer, so a handful of tries says nothing
 RETIRE_AFTER_DEFAULT = 4   # visits and personal messages show sooner
 PURGE_AFTER_DAYS = 180
 
@@ -953,6 +953,8 @@ def _channels(store: Store, since: str, until: str) -> dict[str, dict]:
         "inbound": {"attempts": None, "results": sum(1 for t in touches if t["direction"] == "in" and t["source"] == "inbound")},
         "referral": {"attempts": asked, "results": referrals},
         "cold_email": {"attempts": len(sent), "results": len(interested)},
+        "instagram": {"attempts": sum(1 for t in touches if t["channel"] == "instagram" and t["direction"] == "out"),
+                      "results": sum(1 for t in touches if t["channel"] == "instagram" and t["direction"] == "in")},
     }
 
 
@@ -1046,7 +1048,17 @@ def purge_unengaged(store: Store, now: datetime) -> int:
     return gone
 
 
-def run_weekly(store: Store, *, send, to: str, today: date) -> dict:
+def bounces_by_source(rows: list[dict]) -> list[str]:
+    """`Mailer.by_source` in words, for the reports."""
+    out = []
+    for b in rows:
+        rate = f"{b['bounced']} of {b['sent']} bounced" if b["sent"] else "none sent"
+        held = f"; {b['waiting']} held back until you check the address" if b["held"] and b["waiting"] else ""
+        out.append(f"{b['label']}: {rate}{held}")
+    return out
+
+
+def run_weekly(store: Store, *, send, to: str, today: date, by_source: list[dict] = ()) -> dict:
     """Once per ISO week with the daily run: purge, then the report. Saved in Tiga; mailed only when Gmail works."""
     year, week, _ = today.isocalendar()
     key = f"{year}-W{week:02d}"
@@ -1054,6 +1066,8 @@ def run_weekly(store: Store, *, send, to: str, today: date) -> dict:
         return {"ok": True, "skipped": f"already ran for {key}"}
     purged = purge_unengaged(store, datetime.combine(today, time(12), IST))
     report = weekly_report(store, today, purged=purged)
+    if by_source:
+        report["body"] += "\n\nBOUNCES, by where the address came from\n" + "\n".join(f"- {line}" for line in bounces_by_source(by_source))
     subject = f"Tiga marketing: what worked, {key}"
     report_id = store.save_report("marketing", key, subject, report["body"], to)
     if to:

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Loader2, Mail, RefreshCw, Search, Send, Sparkles } from 'lucide-react';
+import { Loader2, Mail, RefreshCw, Search, Send, Sparkles, Undo2 } from 'lucide-react';
 import { PageHeader, Card, Notice, Field, Toast } from '../components/ui';
 import { api } from '../services/api';
 import { useAction } from '../hooks/useAction';
@@ -7,6 +7,7 @@ import { cn } from '../lib/utils';
 import type { Batch, FoundLead, NewDraft, OutreachItem, OutreachStatus, Scorecard, TodaysPick } from '../types';
 import { Batches } from './outreach/Batches';
 import { DraftRow } from './outreach/DraftRow';
+import { Sources } from './outreach/Sources';
 import { TodaysFive } from './outreach/TodaysFive';
 
 const STATUS_BADGE: Record<OutreachStatus, string> = {
@@ -100,6 +101,11 @@ export function Outreach() {
     await refresh();
     setToast(changed ? `${changed} conversation${changed === 1 ? '' : 's'} updated` : 'No new replies');
   });
+  const takeBack = useAction(async (id: number) => {
+    await api.takeBack(id);
+    await refresh();
+    setToast('Taken back. It waits as a draft again.');
+  });
   const resume = useAction(async () => {
     await api.resumeConnector();
     await refresh();
@@ -129,8 +135,9 @@ export function Outreach() {
   const approved = items.filter((i) => i.status === 'approved');
   const history = items.filter((i) => !['drafted', 'approved'].includes(i.status)).reverse();
   const best = picks.flatMap((p) => { const draft = drafts.find((d) => d.id === p.id); return draft ? [{ draft, why: p.why }] : []; });
-  const canNarrow = best.length > 0 && drafts.length > best.length;
-  const narrowed = canNarrow && !showAll;
+  const narrowed = best.length > 0 && !showAll;
+  const heldBack = drafts.filter((d) => d.held).length;
+  const limitFull = best.length === 0 && drafts.length > 0 && card !== null && approved.length >= card.daily_cap;
   const failure = loadError ?? actionError;
 
   return (
@@ -229,7 +236,7 @@ export function Outreach() {
 
         <div className="space-y-8">
           <Card
-            title={`Waiting for your approval (${drafts.length})`}
+            title={`Waiting for your approval (${drafts.length - heldBack})`}
             action={
               <button className="btn btn-secondary btn-sm" onClick={() => followups.run()} disabled={followups.pending}>
                 <RefreshCw className="size-4" aria-hidden="true" /> Draft follow-ups
@@ -250,16 +257,28 @@ export function Outreach() {
               </div>
             )}
             {nera.error && <div className="mb-4"><Notice>{nera.error}</Notice></div>}
+            {limitFull && (
+              <div className="mb-4">
+                <Notice tone="info">
+                  {approved.length} approved mails already fill today's limit of {card.daily_cap}, so there is nothing more to approve today.
+                </Notice>
+              </div>
+            )}
             {narrowed ? (
-              <TodaysFive best={best} waiting={drafts.length} approved={approved.length} cap={card?.daily_cap ?? 5}
+              <TodaysFive best={best} waiting={drafts.length - heldBack} heldBack={heldBack} approved={approved.length} cap={card?.daily_cap ?? 5}
                 onShowAll={() => setShowAll(true)} onChanged={() => { setActionError(null); refresh(); }}
                 onDone={(m) => { setActionError(null); setToast(m); refresh(); }} onError={setActionError} />
             ) : (
               <>
-                {canNarrow && (
+                {best.length > 0 && (
                   <button className="btn btn-secondary btn-sm mb-4" onClick={() => { setShowAll(false); setNiche(null); }}>
                     Back to today's {best.length}
                   </button>
+                )}
+                {heldBack > 0 && (
+                  <p className="mb-4 text-sm text-ink-2">
+                    {heldBack} more {heldBack === 1 ? 'is' : 'are'} held back, because the address is only on the map. Look for "Held back" below.
+                  </p>
                 )}
                 <Batches batches={batches} selected={niche} onSelect={setNiche}
                   onDone={(m) => { setActionError(null); setToast(m); refresh(); }} onError={setActionError} />
@@ -284,12 +303,17 @@ export function Outreach() {
               </button>
             }
           >
-            {send.error && <Notice>{send.error}</Notice>}
+            {(send.error ?? takeBack.error) && <Notice>{send.error ?? takeBack.error}</Notice>}
             <ul className="space-y-2 text-sm">
               {approved.map((a) => (
-                <li key={a.id}>
-                  <span className="font-medium">{a.email}</span> <span className="text-ink-2">{a.subject}</span>
-                  {a.last_error && <p className="text-xs text-flag">Last attempt failed: {a.last_error}</p>}
+                <li key={a.id} className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 [overflow-wrap:anywhere]">
+                    <span className="font-medium">{a.email}</span> <span className="text-ink-2">{a.subject}</span>
+                    {a.last_error && <p className="text-xs text-flag">Last attempt failed: {a.last_error}</p>}
+                  </div>
+                  <button className="btn btn-ghost btn-sm shrink-0" disabled={takeBack.pending} onClick={() => takeBack.run(a.id)}>
+                    <Undo2 className="size-4" aria-hidden="true" /> Take back <span className="sr-only">the mail to {a.email}</span>
+                  </button>
                 </li>
               ))}
               {approved.length === 0 && <li className="text-ink-2">Nothing approved yet.</li>}
@@ -316,6 +340,8 @@ export function Outreach() {
               {history.length === 0 && <li className="py-2 text-ink-2">No mail sent yet.</li>}
             </ul>
           </Card>
+
+          {card?.by_source && card.by_source.length > 0 && <Sources rows={card.by_source} />}
         </div>
       </div>
       {toast && <Toast message={toast} onDone={() => setToast(null)} />}
