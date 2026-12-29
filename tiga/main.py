@@ -16,6 +16,9 @@ import config
 import desk_api
 import floor
 import floor_api
+import ig_api
+import ig_desk
+import ig_first
 import jobs
 import lab_api
 import learn
@@ -179,11 +182,28 @@ async def _outreach_loop() -> None:
             logger.exception("Reply check failed; will retry")
 
 
+async def _instagram_loop() -> None:
+    """Every few minutes: post what is approved and due, read new messages, and look again at the sites of today's shops."""
+    import datetime
+
+    wait = FIRST_CHECK_SECONDS
+    while True:
+        await _sleep(wait)
+        wait = config.INSTAGRAM_TICK_MINUTES * 60
+        try:
+            result = await ig_desk.tick(services.get_store(), datetime.datetime.now(datetime.timezone.utc))
+            for error in result["errors"]:
+                logger.warning("Instagram: %s", error)
+        except Exception:
+            logger.exception("Instagram tick failed; will retry")
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     import datetime
 
     floor.open_up(services.get_store(), datetime.datetime.now(datetime.timezone.utc))
+    ig_first.seed(services.get_store())
     tasks = []
     if config.GITHUB_SYNC_INTERVAL_MINUTES > 0:
         # Reports are archived in the app even with no Gmail or GitHub, so the daily run always starts.
@@ -192,6 +212,8 @@ async def lifespan(_app: FastAPI):
             tasks.append(asyncio.create_task(_outreach_loop()))
     if config.ANALYST_TICK_MINUTES > 0:
         tasks.append(asyncio.create_task(_analyst_loop()))
+    if config.INSTAGRAM_TICK_MINUTES > 0:
+        tasks.append(asyncio.create_task(_instagram_loop()))
     if config.ROUTINE_TICK_SECONDS > 0:
         tasks.append(asyncio.create_task(_routine_loop()))
     if config.LEARN_ENABLED and config.LAB_WATCH_SECONDS > 0:
@@ -214,6 +236,7 @@ app.include_router(assistant_api.router)
 app.include_router(deals_api.router)
 app.include_router(deals_api.pricing_router)
 app.include_router(marketing_api.router)
+app.include_router(ig_api.router)
 app.include_router(phone.router)
 
 

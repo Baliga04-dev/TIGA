@@ -62,7 +62,7 @@ Playwright needs Chromium's system libraries; see README.md ("Browser tests").
 - `docs/adr/` (0001-0008) and `docs/specs/` (`marketing-desk.md`, `research-bot.md`): design decisions; read the ADR before changing the area it covers.
 - `.claude/skills/tiga-mail`: the skill for sending approved mail through Claude's Gmail connector.
 - `IMPLEMENTATION_SUMMARY.md` is historical (October 2026); where it disagrees with this file, this file is right.
-- A separate repo, `deskdeck-tiga`, is a phone desk panel whose Tiga door calls `/api/phone/state`, `/api/phone/command`, `/api/phone/actions/*`, `/api/phone/reminders/*` and `/api/settings/phone`. Keep those routes' shapes stable or update it too.
+- A separate repo, `deskdeck-tiga`, is a phone desk panel whose Tiga door calls `/api/phone/state`, `/api/phone/command`, `/api/phone/actions/*`, `/api/phone/reminders/*` and `/api/settings/phone` (`/api/phone/instagram*` is only for Tiga's own phone page). Keep those routes' shapes stable or update it too.
 
 ## Outreach desk and bots (deep modules, flat imports)
 
@@ -80,7 +80,13 @@ Playwright needs Chromium's system libraries; see README.md ("Browser tests").
 - `picks.py` ranks the few drafts worth reading today (`Mailer.todays`, `GET /api/outreach/today`, "Today's 5" on Outreach, full text, one tap for all; never more than the day's limit still has room for): only ones read by Nera with a finding, written by the owner, or owed to someone; the shop's own address; no warning; no chain, school or skipped type; kinds of shop spread. `Mailer.approve_seen` approves several at once, each only if its `updated_at` is still what the owner read.
 - `places.py` (OpenStreetMap, Bengaluru), `sitecheck.py` (published emails + site problems, honours robots.txt; takes nothing from a web address that is for sale; local-search problems `no_area_in_title`, `no_phone_on_site`, `no_local_schema`) and `analyst.py` (one `tick(now)`: 16:00-02:00 collect, after 02:00 draft once; business types in `TIGA_ANALYST_SKIP` are neither collected nor written) feed the Prospects page via `analyst_api.py`.
 
-- `instagram.py`: the Instagram test (`dms` table, Marketing page's Instagram tab, `/api/marketing/instagram`): 20 shops with no cold mail, one message each that the owner sends by hand, 5 a day; Tiga never opens Instagram. The result is compared with cold mail two weeks after the last one.
+**Instagram** (the owner's own account, through the official API only)
+- `instagram.py`: the Instagram test (`dms` table, `/api/marketing/instagram`): 20 shops with no cold mail, one message each that the owner sends by hand, 5 a day. Instagram lets no program write first, so never automate this. The desk and the phone page copy the words and open the chat (`https://ig.me/m/<handle>`); `look_again` warns when the thing a message is about seems fixed. The result is compared with cold mail two weeks after the last one.
+- `ig_client.py` is the only thing that calls `graph.instagram.com` (the token never reaches a log, an error or the page); `ig_account.py` connects with a token the owner pastes (its own 0600 file, renewed weekly).
+- `ig_posts.py`: `draft -> approved -> publishing -> posted` in `ig_posts`. Nothing is posted without the owner's yes to that exact `version`; when Instagram doesn't confirm a post, Tiga looks at the profile before it tries again, so nothing goes up twice. First three an hour apart, then Mon/Wed/Fri evenings. `ig_first.py` holds the hand-written ones, `ig_writer.py` drafts more; `signboard.py` draws every picture.
+- `ig_pictures.py`: Instagram fetches pictures from a public address, so approved ones go to the `instagram-pictures` branch of the public Pages repo. The website's own branch is never touched.
+- `ig_inbox.py`: answers are drafted by Tiga and sent only when the owner presses Send, within a day of the person's last message (Instagram's rule). The one automatic message is the first reply, off until the owner approves its words, which must say it is automatic; once per person, never to a shop from the test.
+- `ig_desk.py` (`tick` from `_instagram_loop` in `main.py`, `overview`, the daily report's part) and `ig_api.py` (`/api/instagram`); page parts in `pages/marketing/Instagram*.tsx`. Tests in `tests/test_ig.py` fake the client and set `TIGA_INSTAGRAM_TICK_MINUTES=0`. No prices in posts or answers.
 
 **Daily run and reports**
 - `reports.py` builds the daily mail (outreach scorecard first). Every report goes to the owner through `services.report_mail()`, whichever way Tiga reaches Gmail (`services.gmail_mode()`).

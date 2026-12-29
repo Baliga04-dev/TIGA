@@ -3,6 +3,7 @@
 !.env.example
 credentials.json
 token.json
+instagram_token*
 .venv/
 venv/
 node_modules/

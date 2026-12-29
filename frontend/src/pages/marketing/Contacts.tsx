@@ -122,8 +122,9 @@ function EraseRequest({ onClose, onErased }: { onClose: () => void; onErased: (m
     setBusy(true);
     try {
       const { erased } = await api.erasePerson(who);
-      const total = erased.contacts + erased.mails + erased.shops;
-      onErased(total ? `Erased: ${erased.contacts} contacts, ${erased.mails} emails, ${erased.shops} shop listings.`
+      const chats = erased.chats ?? 0;
+      const total = erased.contacts + erased.mails + erased.shops + chats;
+      onErased(total ? `Erased: ${erased.contacts} contacts, ${erased.mails} emails, ${erased.shops} shop listings.${chats ? ' Their Instagram chat is gone from Tiga; delete it in the Instagram app too.' : ''}`
         : 'Nothing held for them. They are on the never-contact list now.');
     } catch (err) {
       setError(errorText(err));

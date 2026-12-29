@@ -26,6 +26,8 @@ const isolatedEnv = {
   TIGA_AI_PROVIDER: 'off', // never spend the owner's Claude limits from browser tests
   TIGA_ANALYST_TICK_MINUTES: '0',
   TIGA_ROUTINE_TICK_SECONDS: '0',
+  TIGA_INSTAGRAM_TICK_MINUTES: '0', // tests must never reach your real Instagram
+  TIGA_INSTAGRAM_TOKEN_FILE: '/nonexistent/instagram_token',
   TIGA_LEARN_ENABLED: '',
   TIGA_DB_PATH: join(tmpdir(), `tiga-e2e-${process.pid}.db`),
 }

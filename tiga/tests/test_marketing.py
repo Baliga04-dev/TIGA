@@ -534,7 +534,7 @@ def test_erasing_a_person_removes_them_everywhere_and_keeps_only_a_hash(store):
                                   "status": "needs_contact"})
     store.suppress("ravi@shop.in", reason="unsubscribed")
     out = marketing.erase_person(store, "+91 98450-12345, ravi@shop.in")
-    assert out == {"contacts": 1, "mails": 1, "shops": 1}
+    assert out == {"contacts": 1, "mails": 1, "shops": 1, "chats": 0}
     assert store.list_contacts() == [] and store.list_outreach() == [] and store.list_prospects(limit=10) == []
     held = " ".join(str(r) for r in store.suppressions() + store.audit_log())
     assert "ravi@shop.in" not in held and "9845012345" not in held and "Ravi" not in held

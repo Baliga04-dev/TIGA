@@ -173,6 +173,7 @@ def normalise_phone(raw: str) -> str:
 
 
 _EMAIL = re.compile(r"[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+")
+_HANDLE = re.compile(r"(?<![\w@])@([\w.]{2,30})")   # an Instagram name
 
 
 def _phone_digits(raw: str) -> str:
@@ -183,19 +184,25 @@ def _phone_digits(raw: str) -> str:
 
 
 def erase_person(store: Store, who: str) -> dict:
-    """Someone asked to be deleted: remove them from contacts, cold mail and the shop list. `who` holds their email
-    and/or phone. Only a one-way hash stays, so they are never contacted or imported from the map again."""
+    """Someone asked to be deleted: remove them from contacts, cold mail, the shop list and Instagram chats. `who` holds
+    their email, phone and/or @instagram name. Only a one-way hash stays, so they are never contacted or imported again."""
     emails = {e.lower() for e in _EMAIL.findall(who)}
     phones = {d for d in (_phone_digits(p) for p in re.split(r"[,;/]|\bor\b|\band\b", _EMAIL.sub(" ", who))) if d}
-    if not emails and not phones:
-        raise MarketingError("Write their email address or phone number, as they gave it.")
+    handles = {h.lower().rstrip(".") for h in _HANDLE.findall(_EMAIL.sub(" ", who))}
+    if not emails and not phones and not handles:
+        raise MarketingError("Write their email address, phone number or @instagram name, as they gave it.")
     matches = lambda row: row.get("email", "").lower() in emails or _phone_digits(row.get("phone", "")) in phones
     contacts = [c["id"] for c in store.list_contacts(limit=1_000_000) if matches(c)]
-    shops = [p["id"] for p in store.list_prospects(limit=1_000_000) if matches(p)]
+    dms = store.list_dms()
+    shops = {p["id"] for p in store.list_prospects(limit=1_000_000) if matches(p)}
+    shops |= {d["prospect_id"] for d in dms if d["handle"].lower() in handles}
+    handles |= {d["handle"].lower() for d in dms if d["prospect_id"] in shops}
+    contacts += [c["id"] for c in store.list_contacts(limit=1_000_000) if c["prospect_id"] in shops and c["id"] not in contacts]
+    chats = [c["id"] for c in store.list_ig_chats() if c["handle"].lower() in handles]
     for shop in shops:
         store.set_value(_hours_key(shop), "")
-    return store.erase(keys=sorted(emails) + [f"tel:+{d}" for d in sorted(phones)], contact_ids=contacts,
-                       prospect_ids=shops)
+    return store.erase(keys=[*sorted(emails), *(f"tel:+{d}" for d in sorted(phones)), *(f"ig:{h}" for h in sorted(handles)),
+                             *(f"igchat:{c}" for c in chats)], contact_ids=contacts, prospect_ids=sorted(shops))
 
 
 def _suppressed(store: Store, contact: dict) -> bool:
@@ -1062,9 +1069,12 @@ def run_weekly(store: Store, *, send, to: str, today: date, by_source: list[dict
     """Once per ISO week with the daily run: purge, then the report. Saved in Tiga; mailed only when Gmail works."""
     year, week, _ = today.isocalendar()
     key = f"{year}-W{week:02d}"
+    import ig_inbox   # it uses this module
+
     if not store.claim_job("marketing_weekly", key):
         return {"ok": True, "skipped": f"already ran for {key}"}
     purged = purge_unengaged(store, datetime.combine(today, time(12), IST))
+    ig_inbox.purge(store, datetime.combine(today, time(12), IST))
     report = weekly_report(store, today, purged=purged)
     if by_source:
         report["body"] += "\n\nBOUNCES, by where the address came from\n" + "\n".join(f"- {line}" for line in bounces_by_source(by_source))

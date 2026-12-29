@@ -16,6 +16,8 @@ import type {
   GithubSyncResponse,
   FindLeadsResponse,
   HoursCheck,
+  InstagramCard,
+  InstagramDesk,
   InstagramOutcome,
   InstagramShop,
   InstagramSummary,
@@ -399,7 +401,7 @@ export const api = {
   newPhoneCode: () => post<PhonePairing>('/settings/phone/new-code'),
 
   erasePerson: (who: string) =>
-    post<{ ok: true; erased: { contacts: number; mails: number; shops: number } }>('/marketing/erase', { who }),
+    post<{ ok: true; erased: { contacts: number; mails: number; shops: number; chats?: number } }>('/marketing/erase', { who }),
   giveConsent: (id: number, channel: Channel, how: string, notice: boolean) =>
     post<{ ok: true; contact: Contact }>(`/marketing/contacts/${id}/consent`, { channel, how, notice }),
   doNotContact: (id: number, reason: string) => post<{ ok: true; contact: Contact }>(`/marketing/contacts/${id}/dnc`, { reason }),
@@ -420,6 +422,18 @@ export const api = {
   instagramTest: () => request<InstagramTest>('/marketing/instagram'),
   instagramOutcome: (id: number, outcome: InstagramOutcome) => post<InstagramTest>(`/marketing/instagram/${id}/outcome`, { outcome }),
   instagramMessage: (id: number, text: string) => post<InstagramTest>(`/marketing/instagram/${id}/message`, { text }),
+  instagramDesk: () => request<InstagramDesk>('/instagram'),
+  instagramConnect: (token: string) => post<InstagramDesk>('/instagram/connect', { token }),
+  instagramDisconnect: () => post<InstagramDesk>('/instagram/disconnect'),
+  instagramCheck: () => post<InstagramDesk>('/instagram/check'),
+  instagramApprove: (picks: { id: number; version: number }[]) => post<InstagramDesk>('/instagram/posts/approve', { picks }),
+  instagramMovePost: (id: number, step: 'back' | 'skip' | 'posted') => post<InstagramDesk>(`/instagram/posts/${id}/${step}`),
+  instagramEditPost: (id: number, cards: InstagramCard[], caption: string) =>
+    request<InstagramDesk>(`/instagram/posts/${id}`, { method: 'PUT', body: JSON.stringify({ cards, caption }) }),
+  instagramAnswer: (chat: string, text: string) => post<InstagramDesk>(`/instagram/chats/${encodeURIComponent(chat)}/send`, { text }),
+  instagramCloseChat: (chat: string) => post<InstagramDesk>(`/instagram/chats/${encodeURIComponent(chat)}/close`),
+  instagramAuto: (on: boolean, text: string) =>
+    request<InstagramDesk>('/instagram/auto', { method: 'PUT', body: JSON.stringify({ on, text }) }),
   listOffers: () => request<{ ok: true; items: Offer[] }>('/marketing/offers'),
   addFoundingShop: (shop: string) => post<{ ok: true; items: Offer[] }>('/marketing/founding', { shop }),
   removeFoundingShop: (shop: string) => post<{ ok: true; items: Offer[] }>('/marketing/founding/remove', { shop }),

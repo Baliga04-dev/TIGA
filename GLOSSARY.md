@@ -11,6 +11,8 @@ Words used in Tiga's code, UI and docs. Use these names; don't invent synonyms.
 - **Today's 5**: the few Drafts most worth reading, best first, each with its reason (`picks.py`). "Approve all" approves exactly the words that were on screen, and an approved one can be taken back until it is sent.
 - **Held back**: a Draft to an address found only on the map. Those bounce most, so nobody can approve it until the owner says "I've checked this address".
 - **Instagram test**: twenty shops, one message each, sent by the owner's hand and counted against cold mail (`instagram.py`).
+- **Board**: a post's picture, painted like a shop signboard (`signboard.py`). Every post is one or more boards and a caption.
+- **First reply**: the one automatic Instagram message, sent once to someone who writes first, saying it is automatic (`ig_inbox.py`).
 - **Clean week**: seven days since the first send with at most one bounce and one unsubscribe. Only a clean week raises the daily limit.
 - **Offer**: something to propose besides a website (founding shop, monthly plan, service pages, WhatsApp Business setup), in words to say and without an amount (`offers.py`). The owner sets the price on the rate card.
 - **Founding shop**: one of three shops that get a founding price in return for a few honest lines and permission to show the work.
