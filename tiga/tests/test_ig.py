@@ -159,6 +159,13 @@ def test_a_posted_post_never_moves_again(store):
             store.move_ig_post(p["id"], status, actor="t")
 
 
+def test_a_post_put_up_by_hand_is_never_posted_again(store):
+    (p,) = approved(store, "a")
+    ig_posts.posted_by_hand(store, p["id"], MONDAY)
+    ig = FakeInstagram()
+    assert run(ig_posts.publish_due(store, ig, ACCOUNT, MONDAY + timedelta(days=9), put)) is None and ig.calls == []
+
+
 # ------------------------------------------------------------------------------------------------------ when
 def test_three_go_out_an_hour_apart_and_then_one_each_monday_wednesday_friday(store):
     approved(store, "a", "b", "c", "d", "e", "f")

@@ -98,7 +98,8 @@ def approve(body: PicksIn) -> dict:
 
 @router.post("/posts/{post_id}/{step}")
 def decide(post_id: int, step: str) -> dict:
-    steps = {"back": ig_posts.take_back, "skip": ig_posts.skip}
+    steps = {"back": ig_posts.take_back, "skip": ig_posts.skip,
+             "posted": lambda store, i: ig_posts.posted_by_hand(store, i, marketing.now())}
     if step not in steps:
         return {"ok": False, "error": "There is no such step."}
     try:

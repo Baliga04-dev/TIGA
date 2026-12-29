@@ -34,8 +34,8 @@ ISSUE_FLOW = {
 }
 
 IG_POST_FLOW = {
-    "draft": {"approved", "skipped"},
-    "approved": {"draft", "publishing", "failed"},
+    "draft": {"approved", "skipped", "posted"},   # posted: the owner put it up by hand
+    "approved": {"draft", "publishing", "failed", "posted"},
     "publishing": {"posted", "failed", "approved"},   # approved: Instagram says nothing was posted, so it may go again
     "posted": set(),
     "failed": {"approved", "draft", "skipped"},

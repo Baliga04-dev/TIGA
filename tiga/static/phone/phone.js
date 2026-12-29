@@ -163,6 +163,77 @@
     }).catch(function (e) { if (code()) setStatus(e.message, 'bad'); });
   }
 
+  // --- the first Instagram messages: copy, open the chat, say it went. Instagram lets no program write first. ---
+  function copyWords(words) {
+    if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(words); return true; }
+    var box = document.createElement('textarea');   // this page is opened over plain http, where the clipboard API is off
+    box.value = words;
+    box.setAttribute('readonly', '');
+    box.className = 'offscreen';
+    document.body.appendChild(box);
+    box.select();
+    box.setSelectionRange(0, words.length);
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { /* the words are on the page to select by hand */ }
+    document.body.removeChild(box);
+    return ok;
+  }
+
+  function shops(data) {
+    var list = $('ig-list');
+    list.replaceChildren();
+    $('ig').hidden = data.sent >= data.size;
+    $('ig-count').textContent = data.items.length
+      ? data.sent + ' of ' + data.size + ' sent, ' + data.items.length + ' left for today'
+      : data.sent_today >= data.a_day ? 'Today\'s ' + data.a_day + ' are done. The next ones are for tomorrow.' : 'Nothing left to send.';
+    data.items.forEach(function (shop) {
+      var li = document.createElement('li');
+      li.className = 'shop';
+      var name = document.createElement('h3');
+      name.textContent = shop.name;
+      var why = text(shop.warning || shop.finding);
+      why.className = shop.warning ? 'warn' : 'hint';
+      var words = text(shop.message);
+      words.className = 'words';
+      var row = document.createElement('div');
+      row.className = 'row';
+      var open = document.createElement('a');
+      open.className = 'btn btn-go';
+      open.href = shop.chat_url;
+      open.target = '_blank';
+      open.rel = 'noopener noreferrer';
+      open.textContent = 'Copy and open chat';
+      var sent = button('I sent it', 'btn btn-quiet');
+      var skip = button('Leave out', 'btn btn-quiet');
+      sent.setAttribute('aria-label', 'I sent it to ' + shop.name);
+      skip.setAttribute('aria-label', 'Leave out ' + shop.name);
+      var note = text('');
+      note.className = 'hint';
+      note.setAttribute('role', 'status');
+      open.addEventListener('click', function () {
+        note.textContent = copyWords(shop.message) ? 'Copied. Paste it, send it, come back and tap "I sent it".' : 'Couldn\'t copy. Press and hold the message to copy it.';
+        open.className = 'btn btn-quiet';
+        sent.className = 'btn btn-go';
+      });
+      function done(outcome) {
+        sent.disabled = skip.disabled = true;
+        call('POST', '/api/phone/instagram/' + shop.id, { outcome: outcome }).then(function (r) {
+          if (!r.ok) throw new Error(r.error || 'That didn\'t work');
+          shops(r);
+        }).catch(function (e) { note.textContent = e.message; sent.disabled = skip.disabled = false; });
+      }
+      sent.addEventListener('click', function () { done('sent'); });
+      skip.addEventListener('click', function () { done('skipped'); });
+      [open, sent, skip].forEach(function (b) { row.appendChild(b); });
+      [name, why, words, row, note].forEach(function (el) { li.appendChild(el); });
+      list.appendChild(li);
+    });
+  }
+
+  function loadShops() {
+    call('GET', '/api/phone/instagram').then(shops).catch(function () { $('ig').hidden = true; });
+  }
+
   function ready() { setStatus(paused ? 'Paused: say resume' : 'Connected', paused ? 'warn' : 'good'); }
 
   // --- voice, where the browser allows it (a secure page); otherwise the keyboard's mic works everywhere ---
@@ -204,6 +275,7 @@
     });
     voice();
     refresh();
+    loadShops();
     setInterval(refresh, POLL_MS);
     document.addEventListener('visibilitychange', refresh);
   });

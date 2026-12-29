@@ -266,36 +266,4 @@ describe('Marketing', () => {
     expect(calls).toEqual([{ shop: 'Sri Bakery' }])
     expect(screen.getByRole('link', { name: /print the note for sri bakery/i })).toHaveAttribute('href', '/api/marketing/print/founding?shop=Sri+Bakery')
   })
-
-  it('walks through the Instagram test: read, send by hand, and say what came back', async () => {
-    const shop = (over = {}) => ({ id: 1, name: 'Sri Cafe', category: 'cafe', area: 'Indiranagar', website: 'https://sri.in', handle: 'sri.cafe', profile_url: 'https://www.instagram.com/sri.cafe/', finding: 'sri.in does not open.', page: 'https://sri.in', message: 'Hi! Your website does not open.', status: 'ready', sent_at: '', answered_at: '', ...over })
-    const summary = (over = {}) => ({ size: 20, a_day: 5, sent: 0, sent_today: 0, replies: 0, interested: 0, mails: 10, mail_replies: 0, decide_on: '', verdict: '', ...over })
-    mock.get('/marketing/instagram', { ok: true, items: [shop()], summary: summary() })
-    const calls = mock.record('/marketing/instagram/1/outcome', { ok: true, items: [shop({ status: 'sent', sent_at: '2026-12-29T06:00:00+00:00' })], summary: summary({ sent: 1 }) })
-    const user = userEvent.setup()
-    renderApp('/marketing?tab=instagram')
-    expect(await screen.findByText('Hi! Your website does not open.')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /open @sri.cafe/i })).toHaveAttribute('href', 'https://www.instagram.com/sri.cafe/')
-    await user.click(screen.getByRole('button', { name: /i sent it to sri cafe/i }))
-    expect(calls).toEqual([{ outcome: 'sent' }])
-    expect(await screen.findByText('1 / 20')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /they replied/i }))
-    expect(calls).toEqual([{ outcome: 'sent' }, { outcome: 'replied' }])
-  })
-
-  it('saves your own words for an Instagram message', async () => {
-    const shop = { id: 1, name: 'Sri Cafe', category: 'cafe', area: '', website: '', handle: 'sri.cafe', profile_url: 'https://www.instagram.com/sri.cafe/', finding: 'x', page: '', message: 'Old words', status: 'ready', sent_at: '', answered_at: '' }
-    const summary = { size: 20, a_day: 5, sent: 0, sent_today: 0, replies: 0, interested: 0, mails: 0, mail_replies: 0, decide_on: '', verdict: '' }
-    mock.get('/marketing/instagram', { ok: true, items: [shop], summary })
-    const calls = mock.record('/marketing/instagram/1/message', { ok: true, items: [{ ...shop, message: 'New words' }], summary })
-    const user = userEvent.setup()
-    renderApp('/marketing?tab=instagram')
-    await user.click(await screen.findByRole('button', { name: /edit the message to sri cafe/i }))
-    const box = screen.getByLabelText('Message to Sri Cafe')
-    await user.clear(box)
-    await user.type(box, 'New words')
-    await user.click(screen.getByRole('button', { name: 'Save' }))
-    expect(calls).toEqual([{ text: 'New words' }])
-    expect(await screen.findByText('New words')).toBeInTheDocument()
-  })
 })

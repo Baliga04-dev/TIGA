@@ -683,6 +683,10 @@ export interface InstagramShop {
   website: string;
   handle: string;
   profile_url: string;
+  /** Opens the chat with the shop, in the app or on the web. */
+  chat_url: string;
+  /** Set when the thing the message is about seems to be fixed. */
+  warning: string;
   /** What is wrong, and the page that shows it. */
   finding: string;
   page: string;
@@ -704,6 +708,54 @@ export interface InstagramSummary {
   /** Two weeks after the last message; empty until every shop has one. */
   decide_on: string;
   verdict: string;
+}
+
+/** One picture of a post: a painted shop board (signboard.py). */
+export interface InstagramCard {
+  kind: 'sign' | 'list' | 'browser' | 'phone';
+  head: string;
+  body?: string;
+  rows?: string[];
+  address?: string;
+  says?: string;
+  screen?: string;
+}
+
+export interface InstagramPost {
+  id: number;
+  title: string;
+  colour: string;
+  cards: InstagramCard[];
+  caption: string;
+  status: 'draft' | 'approved' | 'publishing' | 'posted' | 'failed' | 'skipped';
+  /** Goes up with every edit; an approval names the version that was read. */
+  version: number;
+  link: string;
+  error: string;
+  posted_at: string;
+  goes_out: string;
+}
+
+export interface InstagramChat {
+  id: string;
+  handle: string;
+  waiting: boolean;
+  draft: string;
+  last_in_at: string;
+  /** Until when Instagram takes an answer from Tiga; empty once a day has passed. */
+  until: string;
+  finding: string;
+  url: string;
+  messages: { id: string; direction: 'in' | 'out' | 'auto'; text: string; at: string }[];
+}
+
+/** The owner's own Instagram: the connection, the posts and the messages. */
+export interface InstagramDesk {
+  account: { username: string; name: string; type: string; followers: number; broken: string; reads: boolean; reads_error: string; expires_at: string } | null;
+  posts: InstagramPost[];
+  missing: string;
+  chats: InstagramChat[];
+  auto: { on: boolean; text: string };
 }
 
 /** Something the owner can offer a shop. Never carries an amount: prices live on the rate card. */

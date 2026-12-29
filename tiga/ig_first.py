@@ -43,8 +43,8 @@ POSTS = [
                 "Ask for the login today, while it's easy. You're not being rude. It's like asking for the papers to your own shop.\n\n#bengaluru #smallbusiness #shopowners"},
     {"key": "gone", "title": "139 addresses that go nowhere", "colour": "yellow",
      "cards": [{"kind": "browser", "head": "139 of 1,079 go nowhere", "address": "yourshop.in", "says": "This site can't be reached",
-                "body": "Website addresses that Bengaluru businesses have on OpenStreetMap. I looked up every one this week."}],
-     "caption": "I looked up the 1,079 website addresses that Bengaluru businesses have on OpenStreetMap. 139 of them, about one in eight, go nowhere: the domain isn't there any more.\n\n"
+                "body": "Website addresses that Bengaluru businesses have on OpenStreetMap. Looked up on 29 December 2026."}],
+     "caption": "On 29 December 2026 I looked up the 1,079 website addresses that Bengaluru businesses have on OpenStreetMap. 139 of them, about one in eight, go nowhere: the domain isn't there any more.\n\n"
                 "Some of those places have probably closed or changed their address. Others may not know.\n\n"
                 "Check yours in a minute:\n1. Type your address into a phone that's on mobile data.\n2. Look at the website link on your Google listing and tap it.\n"
                 "3. If either one fails, ask whoever bought the domain when it ran out.\n\n#bengaluru #smallbusiness"},

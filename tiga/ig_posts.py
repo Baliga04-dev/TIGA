@@ -1,7 +1,7 @@
 """Posts on the owner's Instagram: written ahead, shown with their pictures, and posted only after a yes.
 
 Interface:
-  approve(store, picks, now) / take_back / skip / edit     what the owner decides; `picks` name the version they saw
+  approve(store, picks) / take_back / skip / edit / posted_by_hand     what the owner decides; `picks` name the version they saw
   pictures(post) -> the JPEGs, the same ones every time    check(...) -> what is wrong with a post's words
   plan(store, now) -> {post id: when it goes out}
   publish_due(store, instagram, account, now) -> what happened, or None when nothing is due
@@ -109,6 +109,16 @@ def take_back(store: Store, post_id: int) -> dict:
 
 def skip(store: Store, post_id: int) -> dict:
     return _move(store, post_id, "skipped")
+
+
+def posted_by_hand(store: Store, post_id: int, now: datetime) -> dict:
+    """The owner put it up from the app, so Tiga must not post it again."""
+    if store.list_ig_posts("publishing"):
+        raise PostError("Tiga is posting right now. Try again in a minute.")
+    try:
+        return store.move_ig_post(post_id, "posted", actor="user", posted_at=_iso(now), error="")
+    except (KeyError, TransitionError) as exc:
+        raise PostError("That post can't be marked as posted.") from exc
 
 
 def edit(store: Store, post_id: int, *, cards: list[dict], caption: str) -> dict:

@@ -94,5 +94,17 @@ main { max-width: 34rem; margin: 0 auto; padding: 16px; display: grid; gap: 16px
 .confirm p { width: 100%; margin: 0 0 4px; font-weight: 600; }
 .confirm .btn-go { margin-left: 0; }
 
-button:focus-visible, textarea:focus-visible { outline: 3px solid var(--mark); outline-offset: 2px; }
+.shops { list-style: none; margin: 0; padding: 0; }
+.shop { padding: 14px 0; border-top: 1px solid var(--rule); }
+.shop:first-child { border-top: 0; }
+.shop h3 { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+.shop .hint { margin: 2px 0 0; }
+.shop .warn { margin: 4px 0 0; color: var(--flag); font-weight: 600; }
+.shop .words { margin: 10px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.shop .row { flex-wrap: wrap; }
+.shop a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; margin-left: 0; }
+.shop .btn { flex: 1 1 auto; }
+.offscreen { position: fixed; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; }
+
+a:focus-visible, button:focus-visible, textarea:focus-visible { outline: 3px solid var(--mark); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
