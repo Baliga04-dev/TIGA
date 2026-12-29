@@ -60,6 +60,8 @@ def client(store: Store) -> Instagram | None:
 
 async def connect(store: Store, token: str, now: datetime) -> dict:
     token = re.sub(r"\s+", "", token)
+    if token.startswith("EAA"):   # Facebook's and "Unified login" tokens work on another address, with another kind of app
+        raise InstagramError("That token is from Meta's Facebook or Unified login setup. Tiga needs one from “API setup with Instagram login”.")
     if not re.fullmatch(r"[\w.|-]{30,1000}", token):
         raise InstagramError("That doesn't look like a token. Copy the whole line that Meta shows after Generate token.")
     instagram = Instagram(token)

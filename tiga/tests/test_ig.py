@@ -166,6 +166,11 @@ def test_a_post_put_up_by_hand_is_never_posted_again(store):
     assert run(ig_posts.publish_due(store, ig, ACCOUNT, MONDAY + timedelta(days=9), put)) is None and ig.calls == []
 
 
+def test_a_token_from_the_other_setup_is_explained(store):
+    with pytest.raises(InstagramError, match="API setup with Instagram login"):
+        run(ig_account.connect(store, "EAAG" + "x" * 60, MONDAY))
+
+
 # ------------------------------------------------------------------------------------------------------ when
 def test_three_go_out_an_hour_apart_and_then_one_each_monday_wednesday_friday(store):
     approved(store, "a", "b", "c", "d", "e", "f")
