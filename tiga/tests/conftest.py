@@ -21,6 +21,9 @@ _ISOLATED_ENV = {
     "TIGA_UPI_ID": "",
     "TIGA_BRIDGE_TOKEN": "",
     "TIGA_PHONE": "",
+    "TIGA_INSTAGRAM_TICK_MINUTES": "0",
+    "TIGA_INSTAGRAM_PICTURES_REPO": "",
+    "TIGA_INSTAGRAM_TOKEN_FILE": os.path.join(tempfile.gettempdir(), "tiga-tests-no-instagram-token"),
     "HOST": "127.0.0.1",
     "TIGA_BUSINESS_NAME": "",
     "TIGA_PORTFOLIO_URL": "",
@@ -95,6 +98,7 @@ def fresh_services(tmp_path, monkeypatch):
     import services
 
     monkeypatch.setattr(config, "DB_PATH", str(tmp_path / "tiga-test.db"))
+    monkeypatch.setattr(config, "INSTAGRAM_TOKEN_FILE", str(tmp_path / "instagram-token"))
     monkeypatch.setattr(services, "mail_domain_exists", lambda domain: True)   # no DNS lookups in tests
     services.reset()
     yield

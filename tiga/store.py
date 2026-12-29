@@ -33,6 +33,15 @@ ISSUE_FLOW = {
     "rejected": set(),
 }
 
+IG_POST_FLOW = {
+    "draft": {"approved", "skipped"},
+    "approved": {"draft", "publishing", "failed"},
+    "publishing": {"posted", "failed", "approved"},   # approved: Instagram says nothing was posted, so it may go again
+    "posted": set(),
+    "failed": {"approved", "draft", "skipped"},
+    "skipped": {"draft"},
+}
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS job_runs (
     job_name TEXT NOT NULL, run_date TEXT NOT NULL, claimed_at TEXT NOT NULL,
@@ -97,6 +106,23 @@ CREATE TABLE IF NOT EXISTS dms (
     contact_id INTEGER, touch_id INTEGER, sent_at TEXT NOT NULL DEFAULT '', answered_at TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL, updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS ig_posts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT NOT NULL UNIQUE, title TEXT NOT NULL, colour TEXT NOT NULL,
+    cards TEXT NOT NULL, caption TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft',
+    version INTEGER NOT NULL DEFAULT 1, container TEXT NOT NULL DEFAULT '', media TEXT NOT NULL DEFAULT '',
+    link TEXT NOT NULL DEFAULT '', error TEXT NOT NULL DEFAULT '', posted_at TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ig_chats (
+    id TEXT PRIMARY KEY, person TEXT NOT NULL, handle TEXT NOT NULL DEFAULT '', they_began INTEGER NOT NULL DEFAULT 0,
+    seen TEXT NOT NULL DEFAULT '', last_in_at TEXT NOT NULL DEFAULT '', last_out_at TEXT NOT NULL DEFAULT '',
+    auto_at TEXT NOT NULL DEFAULT '', draft TEXT NOT NULL DEFAULT '', closed INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ig_messages (
+    id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, direction TEXT NOT NULL, text TEXT NOT NULL, at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ig_messages_by_chat ON ig_messages (chat_id, at);
 CREATE TABLE IF NOT EXISTS owner_interviews (
     id INTEGER PRIMARY KEY AUTOINCREMENT, contact_id INTEGER, business TEXT NOT NULL DEFAULT '',
     category TEXT NOT NULL DEFAULT '', answers TEXT NOT NULL DEFAULT '{}', prices TEXT NOT NULL DEFAULT '{}',
@@ -206,6 +232,10 @@ class Store:
             for name in ("edited_by", "edit_note"):   # databases created before Nera, the mail editor
                 if name not in columns:
                     self._db.execute(f"ALTER TABLE outreach ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
+            columns = {row["name"] for row in self._db.execute("PRAGMA table_info(dms)")}
+            for name in ("warning", "checked_at"):   # databases created before a finding was looked at again on the day
+                if name not in columns:
+                    self._db.execute(f"ALTER TABLE dms ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
             columns = {row["name"] for row in self._db.execute("PRAGMA table_info(prospects)")}
             for name in ("lat", "lon"):   # databases created before walk-in routes
                 if name not in columns:
@@ -680,7 +710,7 @@ class Store:
             self._db.execute("DELETE FROM touches WHERE id = ?", (touch_id,))
 
     # --- the Instagram test (rules live in instagram.py) -----------------------------
-    _DM_FIELDS = {"message", "status", "contact_id", "touch_id", "sent_at", "answered_at"}
+    _DM_FIELDS = {"message", "status", "contact_id", "touch_id", "sent_at", "answered_at", "warning", "checked_at"}
 
     def add_dm(self, *, prospect_id: int, handle: str, finding: str, page: str, message: str) -> dict:
         with self._lock, self._db:
@@ -711,6 +741,116 @@ class Store:
     def list_dms(self) -> list[dict]:
         with self._lock:
             return [dict(r) for r in self._db.execute("SELECT * FROM dms ORDER BY id")]
+
+    # --- the owner's own Instagram: posts, and chats people start (rules live in ig_posts.py and ig_inbox.py) --------
+    _IG_POST_FIELDS = {"container", "media", "link", "error", "posted_at"}
+    _IG_CHAT_FIELDS = {"person", "handle", "they_began", "seen", "last_in_at", "last_out_at", "auto_at", "draft", "closed"}
+
+    def add_ig_post(self, key: str, *, title: str, colour: str, cards: list[dict], caption: str, by: str) -> bool:
+        """A new draft. False when a post with this key was already written, whatever became of it."""
+        with self._lock, self._db:
+            cur = self._db.execute("INSERT OR IGNORE INTO ig_posts (key, title, colour, cards, caption, created_at, updated_at)"
+                                   " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                                   (key, title, colour, json.dumps(cards), caption, _now(), _now()))
+            if cur.rowcount:
+                self._write_audit(by, "ig_post.add", "ig_post", str(cur.lastrowid), title)
+            return cur.rowcount == 1
+
+    def edit_ig_post(self, post_id: int, *, title: str, colour: str, cards: list[dict], caption: str) -> dict:
+        """New words for a draft. Its version goes up, so an approval of the old words no longer fits."""
+        with self._lock, self._db:
+            cur = self._db.execute("UPDATE ig_posts SET title = ?, colour = ?, cards = ?, caption = ?, container = '',"
+                                   " version = version + 1, updated_at = ? WHERE id = ? AND status = 'draft'",
+                                   (title, colour, json.dumps(cards), caption, _now(), post_id))
+            if not cur.rowcount:
+                raise TransitionError("only a draft can be edited")
+            self._write_audit("user", "ig_post.edit", "ig_post", str(post_id))
+        return self.get_ig_post(post_id)
+
+    def move_ig_post(self, post_id: int, status: str, *, actor: str, version: int | None = None, **fields) -> dict:
+        """`version`: only if the words are still the ones that were read."""
+        self._check_ig_fields(fields, self._IG_POST_FIELDS)
+        with self._lock, self._db:
+            row = self.get_ig_post(post_id)
+            if status not in IG_POST_FLOW[row["status"]]:
+                raise TransitionError(f"{row['status']} -> {status} is not allowed")
+            if version is not None and version != row["version"]:
+                raise TransitionError("the words changed after they were read")
+            names = ["status", *fields, "updated_at"]
+            self._db.execute(f"UPDATE ig_posts SET {', '.join(f'{n} = ?' for n in names)} WHERE id = ?",
+                             [status, *fields.values(), _now(), post_id])
+            self._write_audit(actor, "ig_post.status", "ig_post", str(post_id), f"{row['status']} -> {status}")
+        return self.get_ig_post(post_id)
+
+    def note_ig_post(self, post_id: int, **fields) -> dict:
+        self._check_ig_fields(fields, self._IG_POST_FIELDS)
+        with self._lock, self._db:
+            self._db.execute(f"UPDATE ig_posts SET {', '.join(f'{n} = ?' for n in fields)} WHERE id = ?", [*fields.values(), post_id])
+        return self.get_ig_post(post_id)
+
+    def get_ig_post(self, post_id: int) -> dict:
+        with self._lock:
+            row = self._db.execute("SELECT * FROM ig_posts WHERE id = ?", (post_id,)).fetchone()
+        if row is None:
+            raise KeyError(f"no post {post_id}")
+        return {**dict(row), "cards": json.loads(row["cards"])}
+
+    def list_ig_posts(self, *statuses: str) -> list[dict]:
+        """In the order they were written, which is the order they go out in."""
+        with self._lock:
+            rows = [{**dict(r), "cards": json.loads(r["cards"])} for r in self._db.execute("SELECT * FROM ig_posts ORDER BY id")]
+        return [r for r in rows if not statuses or r["status"] in statuses]
+
+    def save_ig_chat(self, chat_id: str, **fields) -> dict:
+        self._check_ig_fields(fields, self._IG_CHAT_FIELDS)
+        with self._lock, self._db:
+            self._db.execute("INSERT OR IGNORE INTO ig_chats (id, person, created_at, updated_at) VALUES (?, ?, ?, ?)",
+                             (chat_id, fields.get("person", ""), _now(), _now()))
+            self._db.execute(f"UPDATE ig_chats SET {', '.join(f'{n} = ?' for n in [*fields, 'updated_at'])} WHERE id = ?",
+                             [*fields.values(), _now(), chat_id])
+        return self.get_ig_chat(chat_id)
+
+    def claim_ig_auto_reply(self, chat_id: str, at: str) -> bool:
+        """True once per chat, before the automatic reply is sent: better none than two."""
+        with self._lock, self._db:
+            return self._db.execute("UPDATE ig_chats SET auto_at = ? WHERE id = ? AND auto_at = ''", (at, chat_id)).rowcount == 1
+
+    def get_ig_chat(self, chat_id: str) -> dict:
+        with self._lock:
+            row = self._db.execute("SELECT * FROM ig_chats WHERE id = ?", (chat_id,)).fetchone()
+        if row is None:
+            raise KeyError(f"no chat {chat_id}")
+        return {**dict(row), "they_began": bool(row["they_began"]), "closed": bool(row["closed"])}
+
+    def list_ig_chats(self) -> list[dict]:
+        with self._lock:
+            ids = [r["id"] for r in self._db.execute("SELECT id FROM ig_chats ORDER BY MAX(last_in_at, last_out_at) DESC")]
+            return [self.get_ig_chat(i) for i in ids]
+
+    def add_ig_message(self, chat_id: str, message_id: str, *, direction: str, text: str, at: str) -> bool:
+        """`tiga:` ids are messages Tiga sent and hasn't read back yet; Instagram's own copy takes their place."""
+        with self._lock, self._db:
+            if direction != "in" and not message_id.startswith("tiga:"):
+                self._db.execute("DELETE FROM ig_messages WHERE id = (SELECT id FROM ig_messages WHERE chat_id = ? AND text = ?"
+                                 " AND id LIKE 'tiga:%' ORDER BY at LIMIT 1)", (chat_id, text))
+            return self._db.execute("INSERT OR IGNORE INTO ig_messages (id, chat_id, direction, text, at) VALUES (?, ?, ?, ?, ?)",
+                                    (message_id, chat_id, direction, text, at)).rowcount == 1
+
+    def list_ig_messages(self, chat_id: str) -> list[dict]:
+        with self._lock:
+            return [dict(r) for r in self._db.execute("SELECT * FROM ig_messages WHERE chat_id = ? ORDER BY at, rowid", (chat_id,))]
+
+    def delete_ig_chats(self, chat_ids: list[str]) -> int:
+        with self._lock, self._db:
+            for chat_id in chat_ids:
+                self._db.execute("DELETE FROM ig_messages WHERE chat_id = ?", (chat_id,))
+                self._db.execute("DELETE FROM ig_chats WHERE id = ?", (chat_id,))
+        return len(chat_ids)
+
+    @staticmethod
+    def _check_ig_fields(fields: dict, known: set[str]) -> None:
+        if unknown := set(fields) - known:
+            raise ValueError(f"unknown Instagram field(s): {', '.join(sorted(unknown))}")
 
     def list_touches(self, contact_id: int | None = None, *, since: str = "", until: str = "") -> list[dict]:
         """Touches oldest first, each with its contact's source; filtered by contact and by time when given."""
@@ -1047,21 +1187,26 @@ class Store:
             for cid in contact_ids:
                 self._db.execute("DELETE FROM touches WHERE contact_id = ?", (cid,))
                 self._db.execute("DELETE FROM contacts WHERE id = ?", (cid,))
-            mails = 0
+            mails = chats = 0
             for key in (k.strip().lower() for k in keys):
+                if key.startswith("igchat:"):
+                    self._db.execute("DELETE FROM ig_messages WHERE LOWER(chat_id) = ?", (key.removeprefix("igchat:"),))
+                    chats += self._db.execute("DELETE FROM ig_chats WHERE LOWER(id) = ?", (key.removeprefix("igchat:"),)).rowcount
+                if key.startswith("ig:"):
+                    self._db.execute("DELETE FROM reminders WHERE instr(LOWER(text), ?)", ("@" + key.removeprefix("ig:") + " ",))
                 if "@" in key:
                     mails += self._db.execute("DELETE FROM outreach WHERE email = ?", (key,)).rowcount
                 self._db.execute("DELETE FROM suppressions WHERE address = ?", (key,))
                 self._db.execute("INSERT OR IGNORE INTO suppressions (address, reason, added_at) VALUES (?, ?, ?)",
                                  (_hashed(key), "erased on request", _now()))
-                for text in {key, key.removeprefix("tel:+")}:
+                for text in {key, key.removeprefix("tel:+"), key.removeprefix("ig:")}:
                     self._db.execute("UPDATE audit_log SET entity_id = '[erased]' WHERE entity_id = ?", (text,))
                     self._db.execute("UPDATE audit_log SET detail = REPLACE(detail, ?, '[erased]') WHERE instr(detail, ?)",
                                      (text, text))
             for pid in prospect_ids:
                 self._db.execute("DELETE FROM dms WHERE prospect_id = ?", (pid,))
                 self._db.execute("DELETE FROM prospects WHERE id = ?", (pid,))
-            counts = {"contacts": len(contact_ids), "mails": mails, "shops": len(prospect_ids)}
+            counts = {"contacts": len(contact_ids), "mails": mails, "shops": len(prospect_ids), "chats": chats}
             self._write_audit("user", "person.erase", "person", "[erased]", json.dumps(counts))
         return counts
 

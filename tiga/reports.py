@@ -15,7 +15,7 @@ _TAG = {"red": "[RED]", "amber": "[ACTION]", "green": "[OK]"}
 
 def build_daily_report(*, scorecard: dict, followups_due: int, issues: list[dict], cycle: dict | None,
                        sync: dict | None, today: date, money: dict | None = None,
-                       went_ahead: list[str] = ()) -> dict:
+                       went_ahead: list[str] = (), instagram: list[str] = ()) -> dict:
     card = scorecard
     problems = []
     if cycle is not None and not cycle.get("ok", True):
@@ -52,6 +52,8 @@ def build_daily_report(*, scorecard: dict, followups_due: int, issues: list[dict
             f"Paid this month: Rs {money['paid_this_month']:,}",
             "",
         ]
+    if instagram:
+        lines += ["INSTAGRAM", *instagram, ""]
     if went_ahead:
         lines += ["WENT AHEAD WITHOUT ASKING (small and reversible)", *[f"- {line}" for line in went_ahead], ""]
     lines.append("SYSTEM")

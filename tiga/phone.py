@@ -25,6 +25,8 @@ import billing
 import brain
 import config
 import executor
+import instagram
+import marketing
 import services
 from store import Store
 
@@ -175,6 +177,33 @@ def state() -> dict:
 @router.post("/api/phone/reminders/{reminder_id}/done", dependencies=[Depends(_paired)])
 def reminder_done(reminder_id: int) -> dict:
     return {"ok": services.get_store().close_reminder(reminder_id, "done")}
+
+
+# --- the first Instagram messages: the owner sends each one by hand, and that is easiest on the phone ------------
+class SentIn(BaseModel):
+    outcome: Literal["sent", "skipped", "ready"]
+
+
+def _first_messages() -> dict:
+    store, now = services.get_store(), marketing.now()
+    s = instagram.summary(store, now)
+    keep = ("id", "name", "handle", "finding", "message", "warning", "chat_url", "profile_url")
+    return {"ok": True, "items": [{k: i[k] for k in keep} for i in instagram.today(store, now)], "sent": s["sent"], "size": s["size"],
+            "sent_today": s["sent_today"], "a_day": s["a_day"]}
+
+
+@router.get("/api/phone/instagram", dependencies=[Depends(_paired)])
+def first_messages() -> dict:
+    return _first_messages()
+
+
+@router.post("/api/phone/instagram/{dm_id}", dependencies=[Depends(_paired)])
+def first_message_done(dm_id: int, body: SentIn) -> dict:
+    try:
+        instagram.mark(services.get_store(), dm_id, body.outcome, marketing.now())
+    except (instagram.InstagramError, marketing.MarketingError) as exc:
+        return {"ok": False, "error": str(exc)}
+    return _first_messages()
 
 
 # --- on the PC: pairing ------------------------------------------------------------------------------

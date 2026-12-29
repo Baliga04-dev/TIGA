@@ -5,6 +5,7 @@ Interface:
   shops(store) -> the list as the page shows it
   mark(store, dm_id, outcome, now) / reword(store, dm_id, text)   what the owner did, and their own words
   summary(store, now) -> the test so far against cold mail, and when to decide
+  today(store, now) -> the shops to write to today            look_again(store, now) checks that their sites are still down
 
 Tiga never opens Instagram, logs in or sends there: it keeps the words and remembers what the owner says happened.
 Every message says one thing that was really seen to be wrong, gives the fix away, and promises not to write again, so a
@@ -12,13 +13,19 @@ shop is only ever asked once. Shops that have a cold mail are refused: the two w
 """
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timedelta
+
+import httpx
 
 import marketing
 import places
 from store import Store
 
 SIZE, A_DAY, DECIDE_AFTER = 20, 5, timedelta(days=14)
+LOOK_AGAIN = timedelta(hours=12)
+_BROKEN = ("The website doesn't open", "Browsers warn", "The website shows")   # findings that may have been fixed since
+FIXED = "This site opened normally when Tiga looked again. Check it yourself before you send this."
 OPEN, ANSWERED = "ready", {"replied", "interested", "declined"}
 OUTCOMES = {"sent", "replied", "interested", "declined", "skipped", OPEN}
 
@@ -119,7 +126,32 @@ def shops(store: Store) -> list[dict]:
     out = []
     for d in store.list_dms():
         p = store.get_prospect(d["prospect_id"])
-        out.append({**{k: d[k] for k in ("id", "handle", "finding", "page", "message", "status", "sent_at", "answered_at")},
+        out.append({**{k: d[k] for k in ("id", "handle", "finding", "page", "message", "status", "sent_at", "answered_at", "warning")},
                     "name": p["name"], "category": p["category"], "website": p["website"], "area": p["address"],
-                    "profile_url": f"https://www.instagram.com/{d['handle']}/"})
+                    "profile_url": f"https://www.instagram.com/{d['handle']}/", "chat_url": f"https://ig.me/m/{d['handle']}"})
     return sorted(out, key=lambda d: (order.get(d["status"], 2 if d["status"] != "skipped" else 3), d["id"]))
+
+
+def today(store: Store, now: datetime) -> list[dict]:
+    """The next shops to write to, as many as still fit in today's five."""
+    left = max(A_DAY - summary(store, now)["sent_today"], 0)
+    return [s for s in shops(store) if s["status"] == OPEN][:left]
+
+
+async def look_again(store: Store, now: datetime) -> int:
+    """A message that says a site is down must still be true on the day it is sent. Only today's shops, twice a day at most."""
+    stale = marketing._iso(now - LOOK_AGAIN)
+    rows = [store.get_dm(s["id"]) for s in today(store, now)]
+    rows = [d for d in rows if d["finding"].startswith(_BROKEN) and d["page"] and d["checked_at"] < stale]
+    if not rows:
+        return 0
+    async with httpx.AsyncClient(timeout=15, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 (TigaBot; site check)"}) as http:
+        async def opens(url: str) -> bool:
+            try:
+                return (await http.get(url)).status_code < 400
+            except (httpx.HTTPError, httpx.InvalidURL):
+                return False
+
+        for d, up in zip(rows, await asyncio.gather(*(opens(d["page"]) for d in rows))):
+            store.update_dm(d["id"], warning=FIXED if up else "", checked_at=marketing._iso(now))
+    return len(rows)

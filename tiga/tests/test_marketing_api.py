@@ -185,7 +185,7 @@ def test_erase_on_request_from_the_page(client):
     services.get_store().upsert_prospect({"key": "osm:1", "source": "osm", "name": "Ravi Stores",
                                           "phone": "+91 98450 12345", "status": "needs_contact"})
     out = client.post("/api/marketing/erase", json={"who": "98450 12345"}).json()
-    assert out == {"ok": True, "erased": {"contacts": 0, "mails": 0, "shops": 1}}
+    assert out == {"ok": True, "erased": {"contacts": 0, "mails": 0, "shops": 1, "chats": 0}}
     assert client.post("/api/marketing/erase", json={"who": "Ravi"}).json()["ok"] is False
 
 

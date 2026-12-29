@@ -5,7 +5,7 @@ Each step is isolated: a failure is recorded and reported, never allowed to skip
 from __future__ import annotations
 
 import asyncio
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Awaitable, Callable
 
 import codesync
@@ -14,6 +14,7 @@ import crew
 import deals
 import floor
 import goahead
+import ig_desk
 import reports
 import rnd
 import services
@@ -89,7 +90,7 @@ async def _daily_steps(shift: floor.Shift, *, store: Store, mailer: Mailer, fetc
     report = reports.build_daily_report(
         scorecard=card, followups_due=len(followups), issues=store.list_issues(),
         cycle=cycle, sync=sync, today=today, money=deals.money_summary(store.list_deals(), today=today),
-        went_ahead=goahead.report(store),
+        went_ahead=goahead.report(store), instagram=ig_desk.report(store, datetime.now(timezone.utc)),
     )
     if errors:
         report["body"] += "\n\nSTEP ERRORS\n" + "\n".join(errors)

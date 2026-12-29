@@ -85,6 +85,13 @@ ANALYST_SKIP = {c.strip() for c in os.getenv("TIGA_ANALYST_SKIP", "").split(",")
 GMAIL_CONNECTOR = os.getenv("TIGA_GMAIL_CONNECTOR", "").strip().lower() in ("1", "on", "true", "yes")
 TIMEZONE = os.getenv("TIGA_TIMEZONE", "Asia/Kolkata")
 
+# Your own Instagram, through Instagram's official API (ig_client.py). The token gets a file of its own when you paste it
+# on Tiga's Instagram page. 0 minutes turns posting and the inbox off.
+INSTAGRAM_TICK_MINUTES = int(os.getenv("TIGA_INSTAGRAM_TICK_MINUTES", "5"))
+INSTAGRAM_TOKEN_FILE = resolve_path(os.getenv("TIGA_INSTAGRAM_TOKEN_FILE", "instagram_token"))
+# The public GitHub repository the pictures are fetched from. Empty: the one behind TIGA_PORTFOLIO_URL on github.io.
+INSTAGRAM_PICTURES_REPO = os.getenv("TIGA_INSTAGRAM_PICTURES_REPO", "").strip()
+
 # Recurring tasks ("every Monday at 9am, check who is waiting"). 0 seconds turns the checker off.
 ROUTINE_TICK_SECONDS = int(os.getenv("TIGA_ROUTINE_TICK_SECONDS", "60"))
 ROUTINE_DAILY_RUNS = int(os.getenv("TIGA_ROUTINE_DAILY_RUNS", "24"))
